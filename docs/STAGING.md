@@ -22,6 +22,25 @@ sintetis.
 
 ## Menyiapkan server (sekali)
 
+Cara cepat untuk VPS Ubuntu 22.04/24.04 atau Debian 12 yang masih baru: jalankan
+`ops/deploy/setup-server.sh` sebagai root (DIG-217).
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/athalino-bakti/DIGITAL_TWIN/main/ops/deploy/setup-server.sh
+sudo bash setup-server.sh --start
+```
+
+Skrip ini mengerjakan langkah manual di bawah dan bagian *Menghubungkan GitHub Actions* butir 1:
+zona waktu WIB, Docker dan Compose v2, swap 2 GB, user `jc`, clone ke `/opt/jc`, `staging.env`
+dengan password basis data dan `JWT_SECRET_KEY` acak, firewall (SSH dan `WEB_PORT` saja), jadwal
+backup dan uji restore (docs/BACKUP.md), serta kunci SSH untuk GitHub Actions. Di akhir, skrip
+mencetak isi variable dan secret GitHub yang perlu diisi. `--start` sekaligus menjalankan aplikasi
+dan mengisi data sintetis. Skrip aman dijalankan ulang; `staging.env` yang sudah ada tidak ditimpa.
+Pengaturan lewat environment: `WEB_PORT`, `SSH_PORT`, `JC_DIR`, `REPO_URL`, `SWAP_SIZE`, dan
+`OPEN_HTTPS=1` untuk membuka port 80 dan 443 saat HTTPS dipasang (DIG-206).
+
+Langkah manualnya:
+
 ```bash
 sudo useradd --create-home --groups docker jc
 sudo mkdir -p /opt/jc && sudo chown jc:jc /opt/jc
