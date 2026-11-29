@@ -13,30 +13,31 @@ Dokumen ini memuat skenario User Acceptance Test (UAT) aplikasi J&C yang dijalan
 
 ## Peserta dan akun
 
-Setiap peserta memakai akun sesuai perannya. Akun dibuat Admin IT di staging sebelum sesi dimulai, satu akun untuk satu peran, agar hasil pengujian akses tidak tercampur.
+Setiap peserta memakai akun sesuai perannya. Akun dibuat Admin IT di staging sebelum sesi dimulai. Setiap akun memegang satu peran agar hasil pengujian akses tidak tercampur, kecuali `uat_sa_admdata` yang meniru System Analyst PuTI yang merangkap Admin Data.
 
 | Akun | Peran aplikasi | Dijalankan oleh | Keterangan |
 | --- | --- | --- | --- |
 | `uat_kaur` | `kaur_asman` | Kaur/Asman PuTI | |
 | `uat_sa` | `system_analyst` | System Analyst PuTI | |
 | `uat_anggota` | `anggota_tim` | Anggota tim pengembang | Ditautkan ke anggota yang punya task berjalan, isi `--resource-id` dengan ID anggota yang dipilih fasilitator |
-| `uat_admdata` | `admin_data` | System Analyst PuTI | Di PuTI peran ini dirangkap SA |
+| `uat_admdata` | `admin_data` | System Analyst PuTI | Peran Admin Data saja, untuk menguji fungsi pengelolaan data |
+| `uat_sa_admdata` | `system_analyst` dan `admin_data` | System Analyst PuTI | Gabungan seperti di PuTI, karena SA merangkap Admin Data. Dipakai di UAT-08: tab Beban non-proyek butuh `workload:read_all` (dimiliki SA), sedangkan impor dan tambah beban butuh `import:run` dan `master_data:write` (dimiliki Admin Data) |
 | `uat_adminit` | `admin_it` | Tim J&C | Hanya untuk skenario ketersediaan layanan |
 
 Perintah di server staging (password diminta lewat prompt):
 
 ```bash
-docker compose -f compose.prod.yaml exec -it api python -m app.modules.auth.create_user --username uat_anggota --full-name "Peserta UAT Anggota" --resource-id <ID anggota>
-docker compose -f compose.prod.yaml exec api python -m app.modules.auth.set_roles --username uat_anggota --role anggota_tim
+docker compose -f compose.prod.yaml --env-file staging.env exec -it api python -m app.modules.auth.create_user --username uat_anggota --full-name "Peserta UAT Anggota" --resource-id <ID anggota>
+docker compose -f compose.prod.yaml --env-file staging.env exec api python -m app.modules.auth.set_roles --username uat_anggota --role anggota_tim
 ```
 
-Ulangi untuk akun lain dengan peran masing-masing.
+Ulangi untuk akun lain dengan peran masing-masing. Akun dengan dua peran cukup memakai `--role` dua kali, misalnya `--role system_analyst --role admin_data` untuk `uat_sa_admdata`.
 
 ## Persiapan
 
 1. Staging berjalan dengan versi `main` terakhir dan endpoint `/api/v1/health/ready` membalas `200`.
-2. Basis data diisi data sintetis seed 42 (`python -m synthetic --seed 42 --as-of 2026-11-06 --dirty`), sehingga semua peserta melihat data yang sama. Data ini fiktif dan tidak memuat data pribadi anggota PuTI.
-3. Siapkan berkas uji di laptop fasilitator:
+2. Basis data staging diisi data sintetis lewat `docker compose -f compose.prod.yaml --env-file staging.env exec api python -m synthetic.load` (lihat [STAGING.md](STAGING.md)), sehingga semua peserta melihat data yang sama. Perintah ini hanya berjalan bila D-01 sampai D-11 masih kosong. Data ini fiktif dan tidak memuat data pribadi anggota PuTI.
+3. Di laptop fasilitator, buat berkas uji dengan `python -m synthetic --seed 42 --as-of 2026-11-06 --dirty` (hasilnya berupa CSV di `synthetic-output`, tidak mengisi basis data), lalu siapkan:
    - `raw/project_plan/project_plan_PRJ-001.csv` (bersih) untuk UAT-04,
    - `dirty/raw/project_plan/` satu berkas kotor untuk UAT-05,
    - satu CSV beban non-proyek dari `final_sources/workload_items.csv` untuk UAT-08.
@@ -60,12 +61,12 @@ Fungsi yang dibangun pada Iterasi 1 (minggu ke-7 sampai ke-9).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | UAT-01 | Semua | Masuk dan keluar aplikasi | 1. Buka halaman login. 2. Masukkan password salah. 3. Masukkan password benar. 4. Keluar. | Password salah ditolak dengan pesan umum yang tidak menyebut akun mana yang salah. Password benar membuka halaman awal sesuai peran. Setelah keluar, halaman data tidak bisa dibuka tanpa login ulang. | FR-12 | Security: authenticity | DIG-17 |
 | UAT-02 | Admin Data | Mengelola data proyek | 1. Buka Data, tab Proyek. 2. Tambah proyek baru. 3. Ubah tanggal selesai rencananya. 4. Cari proyek tersebut di daftar. | Proyek tersimpan dengan ID otomatis. Perubahan tanggal tampil di daftar. Isian yang tidak valid, misalnya tanggal selesai sebelum tanggal mulai, ditolak dengan pesan di dekat isiannya. | FR-01 | Functional completeness | DIG-20 |
-| UAT-03 | Admin Data | Mengelola anggota, peran, dan hari libur | 1. Tab Anggota: tambah satu anggota. 2. Tab Peran: lihat daftar peran. 3. Tab Hari libur: tambah satu tanggal libur. | Anggota dan hari libur tersimpan dan tampil di daftar. Hari libur baru ikut ditandai di kalender Ketersediaan. | FR-01 | Functional completeness | DIG-21, DIG-23 |
+| UAT-03 | Admin Data, System Analyst | Mengelola anggota, peran, dan hari libur | 1. Dengan `uat_admdata`, tab Anggota: tambah satu anggota. 2. Tab Peran: lihat daftar peran. 3. Tab Hari libur: tambah satu tanggal libur. 4. Dengan `uat_sa`, buka tab Ketersediaan pada bulan tanggal libur tadi. | Anggota dan hari libur tersimpan dan tampil di daftar. Hari libur baru ikut ditandai di kalender Ketersediaan. Langkah 4 memakai `uat_sa` karena tab Ketersediaan tidak tampil untuk peran Admin Data. | FR-01 | Functional completeness | DIG-21, DIG-23 |
 | UAT-04 | Admin Data | Mengimpor Project Plan | 1. Tab Impor dataset, Impor Project Plan. 2. Pilih berkas `project_plan_PRJ-001.csv`. 3. Periksa pemetaan kolom otomatis. 4. Jalankan impor. 5. Buka tab Task. | Proyek terbaca dari nama berkas. Kolom berbahasa Indonesia terpetakan otomatis ke atribut staging. Ringkasan impor menampilkan jumlah baris. Task proyek tersebut muncul di tab Task. | FR-02, FR-03 | Functional completeness | DIG-25, DIG-29 |
 | UAT-05 | Admin Data, System Analyst | Melihat baris yang ditolak | 1. Impor satu berkas Project Plan kotor. 2. Buka tab Kualitas data. 3. Pilih satu aturan, klik Lihat baris. 4. Unduh CSV baris ditolak. | Laporan menampilkan jumlah baris diperiksa, ditolak, dan peringatan. Setiap baris ditolak menyebut aturan, karakteristik ISO/IEC 25012, dan alasannya. CSV berisi baris yang sama dengan di layar. | FR-04 | Functional correctness | DIG-31, DIG-32 |
 | UAT-06 | Admin Data | Memetakan identitas anggota antar tool | 1. Tab Alias identitas. 2. Filter sumber Trello, pilih satu identitas yang belum terpetakan. 3. Petakan ke anggota yang sesuai. | Identitas berpindah ke status Dipetakan dan jumlah identitas belum terpetakan berkurang satu. Identitas dari riwayat commit tampil dengan alamat surel tersamar, misalnya `s***@devti.example`. | FR-03 | Functional correctness, Security: confidentiality | DIG-24, DIG-19 |
 | UAT-07 | Admin Data | Memetakan list Trello dan membentuk event log | 1. Tab Pemetaan Trello, centang Hanya yang belum dipetakan. 2. Isi aktivitas dan status task untuk satu list. 3. Klik Bentuk ulang event log. | Pemetaan tersimpan. Event log terbentuk ulang tanpa pesan galat, dan aktivitas baru muncul di Process Map (UAT-16). | FR-03, FR-07 | Functional completeness | DIG-26, DIG-37 |
-| UAT-08 | Admin Data | Mengimpor beban non-proyek | 1. Tab Beban non-proyek. 2. Impor CSV beban non-proyek. 3. Tambah satu beban secara manual. | Baris yang lolos tersimpan, baris yang tidak lolos dilaporkan beserta alasannya. Beban manual tampil di daftar. | FR-02 | Functional completeness | DIG-30 |
+| UAT-08 | System Analyst merangkap Admin Data (`uat_sa_admdata`) | Mengimpor beban non-proyek | 1. Tab Beban non-proyek. 2. Impor CSV beban non-proyek. 3. Tambah satu beban secara manual. | Baris yang lolos tersimpan, baris yang tidak lolos dilaporkan beserta alasannya. Beban manual tampil di daftar. | FR-02 | Functional completeness | DIG-30 |
 | UAT-09 | System Analyst | Mencatat change request | 1. Tab Riwayat perubahan, klik Catat perubahan. 2. Pilih jenis change request, proyek, dan task terdampak. 3. Isi keputusan dan mode resolusi tambah durasi, lalu simpan. 4. Buka Riwayat satu task untuk task tersebut. | Kejadian tersimpan dan tampil di riwayat dengan keputusan dan peminta. Riwayat task memuat kejadian tersebut. Timeline (UAT-14) menandai task dengan penanda CR / prioritas. | FR-05 | Functional completeness, Security: accountability | DIG-33 |
 | UAT-10 | Anggota Tim | Mencatat hambatan dan overrun pada task sendiri | 1. Buka Task saya. 2. Pada satu task, pilih Tandai task terhambat dan isi tanggalnya. 3. Pilih Hambatan selesai. 4. Pada task yang lewat rencana, pilih Catat overrun. | Hanya task milik akun ini yang tampil. Status hambatan dan overrun tercatat dengan tanggal yang diisi dan langsung terlihat di daftar. | FR-05 | Functional appropriateness | DIG-34 |
 | UAT-11 | Kaur/Asman | Mencatat ketidakhadiran mendadak dan mengalihkan task | 1. Tab Ketersediaan, klik Catat ketidakhadiran. 2. Pilih anggota, isi tanggal, biarkan Sudah diketahui saat sprint planning tidak dicentang. 3. Simpan, lalu pilih Alihkan task. 4. Pilih pengganti dari kandidat dan tanggal pengalihan. | Formulir tidak meminta alasan ketidakhadiran. Ketidakhadiran tampil di kalender sebagai Mendadak. Daftar task terdampak muncul, kandidat pengganti tersedia, dan setelah dialihkan penugasan lama ditutup per tanggal pengalihan. | FR-06 | Functional correctness, Security: confidentiality | DIG-35 |
@@ -89,7 +90,7 @@ Fungsi yang dibangun pada Iterasi 2 (minggu ke-10 sampai ke-12). Skenario UAT-14
 
 | Kode | Peran | Tujuan | Langkah | Hasil yang diharapkan | FR | ISO/IEC 25010 | Story |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| UAT-20 | Anggota Tim | Memastikan data anggota lain tidak terbuka | 1. Login sebagai `uat_anggota`. 2. Periksa menu yang tampil. 3. Buka Beban Resource. 4. Ketik langsung alamat tab Ketersediaan di browser. | Menu Beban non-proyek, Riwayat perubahan, Ketersediaan, Impor, dan Kualitas data tidak tampil. Heatmap hanya memuat baris dirinya sendiri. Membuka alamat langsung tidak menampilkan data. | FR-12 | Security: confidentiality | DIG-18, DIG-19 |
+| UAT-20 | Anggota Tim | Memastikan data anggota lain tidak terbuka | 1. Login sebagai `uat_anggota`. 2. Periksa menu dan tab Data yang tampil. 3. Buka tab Task. 4. Ketik langsung alamat `/data/ketersediaan` di browser. 5. Ketik langsung alamat `/digital-twin`. | Menu Digital Twin, Simulasi, dan Evaluasi tidak tampil. Tab Beban non-proyek, Riwayat perubahan, Ketersediaan, Alias identitas, Impor dataset, Kualitas data, dan Pemetaan Trello tidak tampil. Tab Task hanya memuat task yang ditugaskan ke akun ini. Alamat `/data/ketersediaan` langsung dialihkan ke tab pertama yang boleh dibuka (Proyek), dan `/digital-twin` menampilkan halaman Tidak punya akses. | FR-12 | Security: confidentiality | DIG-18, DIG-19 |
 | UAT-21 | Kaur/Asman, System Analyst | Memastikan fungsi impor dan ubah master data hanya untuk Admin Data | 1. Login sebagai `uat_kaur`, lalu `uat_sa`. 2. Periksa tab Data yang tampil dan tombol tambah atau ubah. | Kedua peran dapat membaca proyek, anggota, dan task, tetapi tab Impor dataset, Alias identitas, dan Pemetaan Trello tidak tampil, dan tidak ada tombol ubah master data. | FR-12 | Security: confidentiality, integrity | DIG-18 |
 | UAT-22 | Admin IT | Memeriksa ketersediaan layanan | 1. Buka `/api/v1/health` dan `/api/v1/health/ready`. | Keduanya membalas `200`. `ready` menyatakan basis data terhubung. | FR-14 | Reliability: availability | DIG-49 |
 
