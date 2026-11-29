@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useProjectScope } from '../projectScope';
 import { listProjects, type Project } from '../projects/api';
 import {
   ATTRIBUTE_LABEL,
@@ -28,7 +29,9 @@ const UNMAPPED = '';
  */
 export function ProjectPlanImportPanel() {
   const [projects, setProjects] = useState<Project[] | null>(null);
-  const [projectId, setProjectId] = useState(FROM_FILE);
+  // Proyek yang dipilih di atas tab jadi tujuan awal impor; tetap bisa diganti di sini.
+  const [scopeProjectId] = useProjectScope();
+  const [projectId, setProjectId] = useState(scopeProjectId || FROM_FILE);
   const [file, setFile] = useState<File | null>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<ColumnOverrides>({});

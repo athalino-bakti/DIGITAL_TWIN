@@ -536,3 +536,21 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
 @media (max-width: 900px) {
   .quality-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Pilihan proyek di atas tab Data (pengelolaan per proyek) */
+.project-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-5); }
+.project-scope-label { font: var(--text-nav); color: var(--color-heading); }
+.project-scope-hint { font: var(--text-body-sm); color: var(--color-body); }
+.tab-scope { color: var(--color-primary); font-weight: 700; }
+
+/* Backlog task per fitur */
+.backlog { display: flex; flex-direction: column; }
+.backlog-group { border-bottom: 1px solid var(--color-border); }
+.backlog-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-7); background: var(--color-bg); }
+.backlog-group-head .gantt-toggle { display: flex; align-items: center; gap: var(--space-3); }
+.backlog-meta { margin-left: auto; font: var(--text-body-sm); color: var(--color-body); }
+.backlog-list { list-style: none; margin: 0; padding: 0; }
+.backlog-item { display: grid; grid-template-columns: 3.5rem 1fr auto auto; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-7); border-top: 1px solid var(--color-border); }
+.backlog-item.is-late .backlog-rank { color: var(--color-danger); }
+.backlog-rank { color: var(--color-body); }
+.backlog-main { display: flex; flex-direction: column; min-width: 0; }
