@@ -16,6 +16,7 @@ REPO_URL=${REPO_URL:-https://github.com/athalino-bakti/DIGITAL_TWIN.git}
 JC_USER=${JC_USER:-jc}
 JC_DIR=${JC_DIR:-/opt/jc}
 WEB_PORT=${WEB_PORT:-8080}
+SSH_PORT_GIVEN=${SSH_PORT:+1}
 SSH_PORT=${SSH_PORT:-22}
 SERVER_TZ=${SERVER_TZ:-Asia/Jakarta}
 SWAP_SIZE=${SWAP_SIZE:-2G}
@@ -67,7 +68,11 @@ step "Swap $SWAP_SIZE (cadangan memori saat build image)"
 if swapon --noheadings --show | grep -q .; then
   skip "swap aktif"
 else
-  fallocate -l "$SWAP_SIZE" /swapfile
+  # fallocate tidak didukung semua filesystem (misalnya btrfs); dd sebagai cadangan.
+  if ! fallocate -l "$SWAP_SIZE" /swapfile 2>/dev/null; then
+    rm -f /swapfile
+    dd if=/dev/zero of=/swapfile bs=1M count="$(numfmt --from=iec "$SWAP_SIZE" | awk '{print int($1/1048576)}')" status=none
+  fi
   chmod 600 /swapfile
   mkswap /swapfile >/dev/null
   swapon /swapfile
@@ -111,8 +116,29 @@ else
   echo "   dibuat dengan password basis data dan JWT_SECRET_KEY acak"
 fi
 
-step "Firewall: SSH $SSH_PORT dan web $WEB_PORT"
-ufw allow "$SSH_PORT/tcp" >/dev/null
+# Port tempat sshd benar-benar mendengar ikut dibuka, supaya sesi SSH tidak terkunci bila
+# SSH_PORT tidak diisi padahal sshd memakai port lain.
+sshd_ports=$( (sshd -T 2>/dev/null || true) | awk '/^port /{print $2}' | sort -u)
+if [ -z "$sshd_ports" ]; then
+  if [ -z "$SSH_PORT_GIVEN" ]; then
+    echo "GAGAL: port sshd tidak terbaca (sshd -T). Firewall belum diaktifkan." >&2
+    echo "Jalankan ulang dengan SSH_PORT diisi port SSH server, misalnya: sudo SSH_PORT=22 bash $0" >&2
+    exit 1
+  fi
+  echo "PERINGATAN: port sshd tidak terbaca; memakai SSH_PORT=$SSH_PORT yang diisi." >&2
+  sshd_ports=$SSH_PORT
+fi
+if ! printf '%s\n' "$sshd_ports" | grep -qx "$SSH_PORT"; then
+  echo "PERINGATAN: SSH_PORT=$SSH_PORT, tetapi sshd mendengar di port $(echo "$sshd_ports" | tr '\n' ' ')." >&2
+  echo "Port sshd tetap dibuka, dan port itu yang dicetak untuk STAGING_SSH_PORT di akhir." >&2
+  SSH_PORT=$(echo "$sshd_ports" | head -1)
+fi
+
+ssh_open=$(printf '%s\n%s\n' "$SSH_PORT" "$sshd_ports" | sort -un)
+step "Firewall: SSH $(echo "$ssh_open" | tr '\n' ' ')dan web $WEB_PORT"
+for port in $ssh_open; do
+  ufw allow "$port/tcp" >/dev/null
+done
 ufw allow "$WEB_PORT/tcp" >/dev/null
 if [ "$OPEN_HTTPS" = 1 ]; then
   ufw allow 80/tcp >/dev/null
@@ -140,7 +166,8 @@ if grep -q 'github-actions-deploy' "/home/$JC_USER/.ssh/authorized_keys"; then
 else
   rm -f "$deploy_key" "$deploy_key.pub"
   as_jc ssh-keygen -q -t ed25519 -N "" -C github-actions-deploy -f "$deploy_key"
-  cat "$deploy_key.pub" >> "/home/$JC_USER/.ssh/authorized_keys"
+  # restrict: tanpa port forwarding, agent forwarding, X11, dan pty; perintah biasa tetap jalan.
+  printf 'restrict %s\n' "$(cat "$deploy_key.pub")" >> "/home/$JC_USER/.ssh/authorized_keys"
 fi
 
 if [ "$START" = 1 ]; then
@@ -154,8 +181,17 @@ if [ "$START" = 1 ]; then
   done
   echo "   API siap"
   step "Mengisi data sintetis (hanya bila D-01 sampai D-11 masih kosong)"
-  as_jc sh -c "cd $JC_DIR && $compose exec -T api python -m synthetic.load" || \
-    echo "   synthetic.load tidak dijalankan ulang (data mungkin sudah terisi)"
+  load_status=0
+  load_err=$(as_jc sh -c "cd $JC_DIR && $compose exec -T api python -m synthetic.load" 2>&1 >/dev/null) || load_status=$?
+  if [ "$load_status" -eq 0 ]; then
+    echo "   data sintetis dimuat"
+  elif printf '%s' "$load_err" | grep -q 'sudah berisi data'; then
+    echo "   dilewati: basis data sudah berisi data"
+  else
+    printf '%s\n' "$load_err" >&2
+    echo "GAGAL: synthetic.load keluar dengan status $load_status" >&2
+    exit "$load_status"
+  fi
 fi
 
 host_ip=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
@@ -179,11 +215,11 @@ for f in /etc/ssh/ssh_host_*_key.pub; do
 done
 if [ -n "$deploy_key" ]; then
   echo
-  echo "   Secret   STAGING_SSH_KEY         isi berkas di bawah ini (termasuk baris BEGIN dan END):"
-  cat "$deploy_key"
-  echo
-  echo "   Setelah disalin ke GitHub, hapus kunci privat dari server:"
-  echo "   sudo rm $deploy_key"
+  # Kunci privat tidak dicetak agar tidak ikut terekam di log (tee, cloud-init). Kunci ini setara
+  # akses root karena user deploy ada di grup docker.
+  echo "   Secret   STAGING_SSH_KEY         isi berkas $deploy_key (termasuk baris BEGIN dan END)."
+  echo "            Tampilkan sekali saat akan disalin: sudo cat $deploy_key"
+  echo "            Setelah disalin ke GitHub, hapus dari server: sudo rm $deploy_key"
 fi
 cat <<EOF
 
