@@ -22,6 +22,8 @@ export function TasksPanel() {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const canWrite = useCan(PERM.masterDataWrite);
+  // Timeline butuh baseline:read; anggota tim tanpa izin itu tidak diberi tautan ke halaman yang menolaknya.
+  const canSeeTimeline = useCan(PERM.baselineRead);
   const [editing, setEditing] = useState<Task | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -113,20 +115,22 @@ export function TasksPanel() {
       )}
       {ready && tasks.length > 0 && (
         <div className="backlog">
-          {groups.map((group) => {
+          {groups.map((group, index) => {
+            // id dari indeks: key kelompok memuat "::" dan spasi nama fitur, jadi tidak sah untuk aria-labelledby.
+            const headingId = `backlog-group-${index}`;
             const closed = collapsed.has(group.key);
             return (
-              <section key={group.key} className="backlog-group" aria-labelledby={`backlog-${group.key}`}>
+              <section key={group.key} className="backlog-group" aria-labelledby={headingId}>
                 <div className="backlog-group-head">
                   <button type="button" className="gantt-toggle" aria-expanded={!closed} onClick={() => toggle(group.key)}>
                     <span className="gantt-caret" aria-hidden="true">{closed ? '▸' : '▾'}</span>
-                    <strong id={`backlog-${group.key}`}>{group.feature_name}</strong>
+                    <strong id={headingId}>{group.feature_name}</strong>
                     {!projectId && <span className="cell-sub">{group.project_name}</span>}
                   </button>
                   <span className="backlog-meta">
                     {group.tasks.length} task · {group.estimated_days} hari estimasi{!filters.open_only && ` · ${group.done}/${group.tasks.length} selesai`}
                   </span>
-                  <Link className="link-button" to={`/digital-twin/timeline?proyek=${encodeURIComponent(group.project_id)}`}>Lihat di Timeline</Link>
+                  {canSeeTimeline && <Link className="link-button" to={`/digital-twin/timeline?proyek=${encodeURIComponent(group.project_id)}`}>Lihat di Timeline</Link>}
                 </div>
                 {!closed && (
                   <ol className="backlog-list">
