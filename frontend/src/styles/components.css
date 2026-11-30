@@ -20,7 +20,7 @@
 /* --- Sidebar (3:43) --- */
 .sidebar { width: var(--sidebar-width); flex: none; height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; background: var(--color-surface); border-right: 1px solid var(--color-border); overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: var(--space-4); height: var(--topbar-height); flex: none; padding: 0 var(--space-5); border-bottom: 1px solid var(--color-border); }
-.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius-control); background: rgba(230, 243, 238, .3); color: var(--color-primary); }
+.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius-control); background: var(--color-primary-light); color: var(--color-primary); }
 .brand-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .brand-text strong { font: var(--text-title); color: var(--color-heading); }
 .brand-text small { font: var(--text-caption); color: var(--color-muted); }
@@ -43,6 +43,7 @@
 .workspace-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--radius-pill); background: var(--color-primary-light); color: var(--color-primary); font: var(--text-label); font-weight: 600; }
 .sidebar-footer strong { display: block; font: var(--text-title); color: var(--color-heading); }
 .sidebar-footer small { font: var(--text-caption); color: var(--color-muted); }
+
 
 /* --- Topbar (3:44) --- */
 .main-shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -118,7 +119,7 @@ button.metric-card p::after { content: " \203A"; }
 .data-table th { font: var(--text-caption); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--color-muted); text-align: left; padding: var(--space-4) var(--space-4); background: var(--color-bg); border-bottom: 1px solid var(--color-border); white-space: nowrap; }
 .data-table td { padding: var(--space-4) var(--space-4); border-bottom: 1px solid var(--color-border); color: var(--color-body); vertical-align: middle; }
 .data-table tbody tr:last-child td { border-bottom: 0; }
-.data-table tbody tr:hover td { background: rgba(230, 243, 238, .35); }
+.data-table tbody tr:hover td { background: color-mix(in srgb, var(--color-primary-light) 45%, transparent); }
 .data-table th:first-child, .data-table td:first-child { padding-left: var(--space-7); }
 .data-table th:last-child, .data-table td:last-child { padding-right: var(--space-7); }
 .data-table .num { text-align: right; width: 1%; }
@@ -132,7 +133,7 @@ button.metric-card p::after { content: " \203A"; }
 .status-pill { display: inline-flex; align-items: center; font: var(--text-body-sm); font-weight: 500; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--color-bg); color: var(--color-body); white-space: nowrap; }
 td .status-pill.danger { margin-left: var(--space-3); }
 .status-pill.status-planning { background: rgba(72, 125, 184, .12); color: var(--color-info); }
-.status-pill.status-development, .status-pill.status-testing { background: var(--color-primary-light); color: var(--color-primary); }
+.status-pill.status-development, .status-pill.status-testing { background: rgba(72, 125, 184, .12); color: var(--color-info); }
 .status-pill.status-released { background: rgba(39, 132, 103, .12); color: var(--color-success); }
 .status-pill.status-on_hold { background: rgba(173, 116, 42, .12); color: var(--color-warning); }
 .status-pill.danger { background: rgba(190, 80, 90, .12); color: var(--color-danger); }
@@ -146,8 +147,8 @@ td .status-pill.danger { margin-left: var(--space-3); }
 .inline-notice.success { background: var(--color-primary-light); color: var(--color-primary); }
 .inline-notice.danger { background: rgba(190, 80, 90, .1); color: var(--color-danger); }
 
-.dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-body); box-shadow: 0 12px 40px rgba(32, 45, 53, .18); }
-.dialog::backdrop { background: rgba(32, 45, 53, .35); }
+.dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-body); box-shadow: 0 12px 40px rgba(36, 40, 47, .18); }
+.dialog::backdrop { background: rgba(36, 40, 47, .35); }
 .dialog-heading { padding: var(--space-6) var(--space-7); border-bottom: 1px solid var(--color-border); }
 .dialog-heading h2 { font: var(--text-h3); }
 .dialog-body { padding: var(--space-6) var(--space-7); }
@@ -171,7 +172,7 @@ td .status-pill.danger { margin-left: var(--space-3); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .data-table .num { white-space: nowrap; }
-.row-editing td { background: rgba(230, 243, 238, .45); vertical-align: top; }
+.row-editing td { background: color-mix(in srgb, var(--color-primary-light) 60%, transparent); vertical-align: top; }
 .cell-input { width: 96px; height: 36px; padding: 0 var(--space-3); text-align: right; font: var(--text-body); color: var(--color-heading); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
 .cell-input:focus { outline: 2px solid var(--color-primary); outline-offset: -1px; border-color: var(--color-primary); }
 .cell-input[aria-invalid="true"] { border-color: var(--color-danger); }
@@ -217,10 +218,12 @@ fieldset.field legend { font: var(--text-label); color: var(--color-heading); ma
 .status-pill.severity-medium { background: rgba(72, 125, 184, .12); color: var(--color-info); }
 .status-pill.severity-low { background: var(--color-bg); color: var(--color-muted); }
 .status-pill.workload-waiting { background: rgba(173, 116, 42, .12); color: var(--color-warning); }
-.status-pill.workload-in_progress { background: var(--color-primary-light); color: var(--color-primary); }
+.status-pill.workload-in_progress { background: rgba(72, 125, 184, .12); color: var(--color-info); }
 .status-pill.workload-resolved { background: rgba(39, 132, 103, .12); color: var(--color-success); }
-/* Status task D-05 (DIG-163): pill untuk baca, select untuk ubah status cepat. */
-.status-pill.task-in_progress, .status-select.task-in_progress, .status-pill.task-in_qa, .status-select.task-in_qa { background: var(--color-primary-light); color: var(--color-primary); }
+/* Status task D-05 (DIG-163): pill untuk baca, select untuk ubah status cepat.
+   Status berjalan memakai biru info; merah brand hanya untuk aksi dan navigasi aktif
+   supaya tidak tertukar dengan merah bahaya (Terhambat). */
+.status-pill.task-in_progress, .status-select.task-in_progress, .status-pill.task-in_qa, .status-select.task-in_qa { background: rgba(72, 125, 184, .12); color: var(--color-info); }
 .status-pill.task-blocked, .status-select.task-blocked { background: rgba(190, 80, 90, .12); color: var(--color-danger); }
 .status-pill.task-on_hold, .status-select.task-on_hold { background: rgba(173, 116, 42, .12); color: var(--color-warning); }
 .status-pill.task-done, .status-select.task-done { background: rgba(39, 132, 103, .12); color: var(--color-success); }
@@ -294,7 +297,7 @@ fieldset.field legend { font: var(--text-label); color: var(--color-heading); ma
 .gantt-bar { position: absolute; height: 8px; border-radius: 4px; min-width: 3px; }
 .gantt-bar.bar-project { top: 13px; background: var(--color-muted); opacity: .45; }
 .gantt-bar.bar-planned { top: 7px; background: rgba(72, 125, 184, .35); }
-.gantt-bar.bar-actual { top: 19px; background: var(--color-primary); }
+.gantt-bar.bar-actual { top: 19px; background: var(--color-success); }
 .gantt-bar.bar-actual.bar-late { background: var(--color-danger); }
 .gantt-bar.bar-open { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .45) 0 4px, transparent 4px 8px); border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .gantt-task.is-dropped .gantt-bar { opacity: .4; }
@@ -304,9 +307,9 @@ fieldset.field legend { font: var(--text-label); color: var(--color-heading); ma
 .gantt-launch { position: absolute; top: 6px; width: 0; height: 0; margin-left: -6px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 10px solid var(--color-success); }
 .gantt-legend { padding: var(--space-5) var(--space-6); border-top: 1px solid var(--color-border); }
 .gantt-swatch-planned { background: rgba(72, 125, 184, .35); }
-.gantt-swatch-actual { background: var(--color-primary); }
+.gantt-swatch-actual { background: var(--color-success); }
 .gantt-swatch-late { background: var(--color-danger); }
-.gantt-swatch-open { background: var(--color-primary) repeating-linear-gradient(135deg, rgba(255, 255, 255, .45) 0 4px, transparent 4px 8px); }
+.gantt-swatch-open { background: var(--color-success) repeating-linear-gradient(135deg, rgba(255, 255, 255, .45) 0 4px, transparent 4px 8px); }
 .gantt-swatch-today { background: var(--color-info); }
 .gantt-event.legend-event { position: static; display: inline-block; margin: 0 var(--space-3) 0 2px; vertical-align: middle; }
 @media (max-width: 720px) { .gantt { --gantt-label: 150px; } .gantt-label { padding-left: var(--space-4); } .gantt-phase .gantt-label { padding-left: var(--space-5); } .gantt-task .gantt-label { padding-left: var(--space-6); } }
@@ -359,7 +362,7 @@ span.calendar-date, span.calendar-date:hover { cursor: default; background: none
 .absence-planned_leave { background: rgba(72, 125, 184, .14); color: var(--color-info); }
 .absence-sudden_leave { background: rgba(190, 80, 90, .14); color: var(--color-danger); }
 .absence-maternity_leave { background: rgba(173, 116, 42, .14); color: var(--color-warning); }
-.absence-rotation_out { background: rgba(83, 101, 112, .14); color: var(--color-body); }
+.absence-rotation_out { background: rgba(83, 97, 112, .14); color: var(--color-body); }
 .absence-rotation_in { background: var(--color-primary-light); color: var(--color-primary); }
 .calendar-legend { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin-top: var(--space-5); font: var(--text-body-sm); color: var(--color-body); }
 .calendar-legend > span { display: inline-flex; align-items: center; gap: var(--space-3); }
