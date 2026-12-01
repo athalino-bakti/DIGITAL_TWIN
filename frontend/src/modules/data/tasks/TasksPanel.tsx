@@ -3,33 +3,36 @@ import { ApiError, isApiUnreachable } from '../../../shared/api/client';
 import { PERM } from '../../../shared/auth/permissions';
 import { useCan } from '../../../shared/auth/usePermission';
 import { formatRange, formatShort, todayIso } from '../availability/dates';
-import { listProjects, type Project } from '../projects/api';
+import { Link } from 'react-router-dom';
+import { useProjectScope } from '../projectScope';
+import { groupBacklog } from './backlog';
 import { listTasks, TASK_STATUSES, TASK_STATUS_LABEL, updateTaskStatus, type Task, type TaskStatus, type TaskStatusInput } from './api';
 import { quickChange } from './status';
 import { TaskStatusForm } from './TaskStatusForm';
 
-type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; tasks: Task[]; projects: Project[] };
-type Filters = { project_id: string; open_only: boolean };
+type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; tasks: Task[] };
+type Filters = { open_only: boolean };
 
 const OPEN: TaskStatus[] = ['not_started', 'in_progress', 'blocked', 'on_hold', 'in_qa'];
 
-/** Daftar task D-05 dan ubah status cepat (DIG-36: DIG-163). */
+/** Backlog task D-05 per fitur, urut prioritas, dengan ubah status cepat (DIG-36: DIG-163). */
 export function TasksPanel() {
-  const [filters, setFilters] = useState<Filters>({ project_id: '', open_only: true });
+  const [projectId] = useProjectScope();
+  const [filters, setFilters] = useState<Filters>({ open_only: true });
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const canWrite = useCan(PERM.masterDataWrite);
+  // Timeline butuh baseline:read; anggota tim tanpa izin itu tidak diberi tautan ke halaman yang menolaknya.
+  const canSeeTimeline = useCan(PERM.baselineRead);
   const [editing, setEditing] = useState<Task | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
   const refresh = useCallback((signal?: AbortSignal) => {
-    Promise.all([
-      listTasks({ project_id: filters.project_id || undefined, status: filters.open_only ? OPEN : undefined }, signal),
-      listProjects(signal),
-    ])
-      .then(([tasks, projects]) => setLoad({ state: 'ready', tasks, projects }))
+    listTasks({ project_id: projectId || undefined, status: filters.open_only ? OPEN : undefined }, signal)
+      .then((tasks) => setLoad({ state: 'ready', tasks }))
       .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) setLoad({ state: 'error' }); });
-  }, [filters]);
+  }, [filters, projectId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -39,7 +42,8 @@ export function TasksPanel() {
 
   const ready = load.state === 'ready';
   const tasks = useMemo(() => (ready ? load.tasks : []), [ready, load]);
-  const projects = ready ? load.projects : [];
+  const groups = useMemo(() => groupBacklog(tasks), [tasks]);
+  const toggle = (key: string) => setCollapsed((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const blocked = tasks.filter((t) => t.status === 'blocked').length;
   const late = tasks.filter((t) => t.status !== 'done' && t.status !== 'dropped' && t.planned_finish < todayIso()).length;
 
@@ -78,19 +82,14 @@ export function TasksPanel() {
     <section className="module-panel" aria-labelledby="tasks-title">
       <div className="panel-heading">
         <div>
-          <h2 id="tasks-title">Task</h2>
-          <p className="panel-subtitle">D-05 tasks. Status diperbarui di sini di antara impor Project Plan.</p>
+          <h2 id="tasks-title">Backlog task</h2>
+          <p className="panel-subtitle">D-05 tasks per fitur, urut prioritas. Jadwal dan Gantt ada di Digital Twin, tab Timeline.</p>
         </div>
       </div>
 
       <div className="panel-toolbar">
-        {ready ? <p className="toolbar-summary"><strong>{tasks.length}</strong> task · <strong className={blocked ? 'text-danger' : ''}>{blocked}</strong> terhambat · <strong className={late ? 'text-danger' : ''}>{late}</strong> lewat jadwal</p> : <span />}
+        {ready ? <p className="toolbar-summary"><strong>{tasks.length}</strong> task dalam <strong>{groups.length}</strong> fitur · <strong className={blocked ? 'text-danger' : ''}>{blocked}</strong> terhambat · <strong className={late ? 'text-danger' : ''}>{late}</strong> lewat jadwal</p> : <span />}
         <div className="workload-filters">
-          <label className="visually-hidden" htmlFor="task-filter-project">Filter proyek</label>
-          <select id="task-filter-project" className="workload-select" value={filters.project_id} onChange={(e) => setFilter('project_id', e.target.value)}>
-            <option value="">Semua proyek</option>
-            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-          </select>
           <label className="checkbox" htmlFor="task-filter-open">
             <input id="task-filter-open" type="checkbox" checked={filters.open_only} onChange={(e) => setFilter('open_only', e.target.checked)} />
             <span>Belum selesai saja</span>
@@ -110,59 +109,63 @@ export function TasksPanel() {
       )}
       {ready && tasks.length === 0 && (
         <div className="empty-state">
-          <h3>{filters.open_only || filters.project_id ? 'Tidak ada task yang sesuai filter' : 'Belum ada task'}</h3>
-          <p>{filters.open_only || filters.project_id ? 'Ubah atau kosongkan filter di atas.' : 'Task masuk dari impor Project Plan (DIG-25).'}</p>
+          <h3>{filters.open_only || projectId ? 'Tidak ada task yang sesuai filter' : 'Belum ada task'}</h3>
+          <p>{filters.open_only || projectId ? 'Ubah atau kosongkan filter di atas.' : 'Task masuk dari impor Project Plan (DIG-25).'}</p>
         </div>
       )}
       {ready && tasks.length > 0 && (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Task</th>
-                <th scope="col">Proyek</th>
-                <th scope="col">Rencana</th>
-                <th scope="col">Aktual</th>
-                <th scope="col">Status</th>
-                {canWrite && <th scope="col"><span className="visually-hidden">Aksi</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((task) => (
-                <tr key={task.task_id}>
-                  <td className="cell-project">
-                    <strong className="cell-title">{task.task_name}</strong>
-                    <span className="text-data cell-sub">{task.task_id} · {task.feature_name} · {task.required_role_id}</span>
-                  </td>
-                  <td>{task.project_name}</td>
-                  <td className="nowrap">{formatRange(task.planned_start, task.planned_finish)}</td>
-                  <td className="nowrap">
-                    {task.actual_start ? formatShort(task.actual_start) : '—'}{' → '}{task.actual_finish ? formatShort(task.actual_finish) : '—'}
-                    {task.dod_fulfilled && <span className="cell-sub">DoD terpenuhi</span>}
-                  </td>
-                  <td>
-                    {canWrite ? (
-                      <>
-                        <label className="visually-hidden" htmlFor={`task-status-${task.task_id}`}>Status {task.task_id}</label>
-                        <select id={`task-status-${task.task_id}`} className={`status-select task-${task.status}`} value={task.status} disabled={saving === task.task_id} onChange={(e) => quick(task, e.target.value as TaskStatus)}>
-                          {TASK_STATUSES.map((status) => <option key={status} value={status}>{TASK_STATUS_LABEL[status]}</option>)}
-                        </select>
-                      </>
-                    ) : (
-                      <span className={`status-pill task-${task.status}`}>{TASK_STATUS_LABEL[task.status]}</span>
-                    )}
-                  </td>
-                  {canWrite && (
-                    <td>
-                      <div className="row-actions">
-                        <button type="button" className="button button-ghost" aria-label={`Ubah tanggal ${task.task_id}`} onClick={() => { setNotice(null); setEditing(task); }}>Tanggal</button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="backlog">
+          {groups.map((group, index) => {
+            // id dari indeks: key kelompok memuat "::" dan spasi nama fitur, jadi tidak sah untuk aria-labelledby.
+            const headingId = `backlog-group-${index}`;
+            const closed = collapsed.has(group.key);
+            return (
+              <section key={group.key} className="backlog-group" aria-labelledby={headingId}>
+                <div className="backlog-group-head">
+                  <button type="button" className="gantt-toggle" aria-expanded={!closed} onClick={() => toggle(group.key)}>
+                    <span className="gantt-caret" aria-hidden="true">{closed ? '▸' : '▾'}</span>
+                    <strong id={headingId}>{group.feature_name}</strong>
+                    {!projectId && <span className="cell-sub">{group.project_name}</span>}
+                  </button>
+                  <span className="backlog-meta">
+                    {group.tasks.length} task · {group.estimated_days} hari estimasi{!filters.open_only && ` · ${group.done}/${group.tasks.length} selesai`}
+                  </span>
+                  {canSeeTimeline && <Link className="link-button" to={`/digital-twin/timeline?proyek=${encodeURIComponent(group.project_id)}`}>Lihat di Timeline</Link>}
+                </div>
+                {!closed && (
+                  <ol className="backlog-list">
+                    {group.tasks.map((task) => {
+                      const late = task.status !== 'done' && task.status !== 'dropped' && task.planned_finish < todayIso();
+                      return (
+                        <li key={task.task_id} className={`backlog-item${late ? ' is-late' : ''}`}>
+                          <span className="backlog-rank text-data" title="Urutan prioritas">#{task.priority_rank}</span>
+                          <span className="backlog-main">
+                            <strong className="cell-title">{task.task_name}</strong>
+                            <span className="text-data cell-sub">{task.task_id} · {task.required_role_id} · {task.estimated_days} hari · {formatRange(task.planned_start, task.planned_finish)}{task.actual_start && ` · aktual ${formatShort(task.actual_start)} → ${task.actual_finish ? formatShort(task.actual_finish) : '…'}`}{late && ' · lewat jadwal'}{task.dod_fulfilled && ' · DoD terpenuhi'}</span>
+                          </span>
+                          <span className="backlog-status">
+                            {canWrite ? (
+                              <>
+                                <label className="visually-hidden" htmlFor={`task-status-${task.task_id}`}>Status {task.task_id}</label>
+                                <select id={`task-status-${task.task_id}`} className={`status-select task-${task.status}`} value={task.status} disabled={saving === task.task_id} onChange={(e) => quick(task, e.target.value as TaskStatus)}>
+                                  {TASK_STATUSES.map((status) => <option key={status} value={status}>{TASK_STATUS_LABEL[status]}</option>)}
+                                </select>
+                              </>
+                            ) : (
+                              <span className={`status-pill task-${task.status}`}>{TASK_STATUS_LABEL[task.status]}</span>
+                            )}
+                          </span>
+                          {canWrite && (
+                            <button type="button" className="button button-ghost" aria-label={`Ubah tanggal ${task.task_id}`} onClick={() => { setNotice(null); setEditing(task); }}>Tanggal</button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
 

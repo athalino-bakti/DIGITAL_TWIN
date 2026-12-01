@@ -100,6 +100,15 @@ export function projectFromFileName(name: string): string | null {
   return stem.match(/PRJ-[0-9]{3,}/)?.[0] ?? null;
 }
 
+/**
+ * PRJ di nama berkas bila berbeda dari proyek yang dipilih. Backend mendahulukan proyek yang
+ * dipilih, jadi selisih ini perlu diperingatkan sebelum impor (review PR #67).
+ */
+export function fileProjectMismatch(selected: string, fileName: string): string | null {
+  const fromName = projectFromFileName(fileName);
+  return selected && fromName && fromName !== selected ? fromName : null;
+}
+
 /** Judul kolom berkas: yang terpetakan lebih dulu, lalu yang hanya disimpan di raw. */
 export function fileHeaders(result: Pick<ProjectPlanResult, 'mapping' | 'unmapped_headers'>): string[] {
   return [...Object.keys(result.mapping), ...result.unmapped_headers.filter((name) => !(name in result.mapping))];
