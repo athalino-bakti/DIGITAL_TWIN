@@ -34,6 +34,9 @@ export function TasksPanel() {
       .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) setLoad({ state: 'error' }); });
   }, [filters, projectId]);
 
+  // Saat proyek diganti, tampilkan status memuat agar backlog proyek lama tidak sempat terlihat.
+  useEffect(() => { setLoad({ state: 'loading' }); }, [projectId]);
+
   useEffect(() => {
     const controller = new AbortController();
     refresh(controller.signal);
