@@ -179,6 +179,40 @@ def test_new_batch_updates_and_audits_changed_columns(db, setup):
     )
 
 
+def test_assignment_with_new_date_closes_old_etl_assignment(client, db, setup):
+    """Review PR #61: actual_start yang baru terisi tidak meninggalkan dua assignment aktif."""
+    run_project(db, setup["project"])
+    db.commit()
+    # Penugasan dari form (bukan buatan ETL) tidak ikut ditutup.
+    budi = member(client, "Budi Santoso")
+    db.add(Assignment(assignment_id="ASG-9001", task_id="TSK-0001", resource_id=budi,
+                      role_in_task="ROLE-BE", assigned_date=date(2026, 11, 2)))  # fmt: skip
+    db.commit()
+    started = [dict(r) for r in setup["rows"]]
+    started[0]["actual_start"] = "05/11/2026"
+    batch(db, setup["project"], started)
+    report = run_project(db, setup["project"])
+    db.commit()
+
+    periods = {
+        a.assignment_id: (a.resource_id, a.assigned_date, a.released_date)
+        for a in db.scalars(select(Assignment).where(Assignment.task_id == "TSK-0001"))
+    }
+    old, new = sorted(k for k in periods if k != "ASG-9001")
+    assert periods[old] == (setup["sari"], date(2026, 11, 2), date(2026, 11, 4))
+    assert periods[new] == (setup["sari"], date(2026, 11, 5), None)
+    assert periods["ASG-9001"] == (budi, date(2026, 11, 2), None)
+    assert report.released["assignments"] == 1
+    audit = db.scalar(
+        select(AuditLog).where(AuditLog.entity_id == old, AuditLog.action == "update")
+    )
+    assert (audit.before, audit.after) == ({"released_date": None}, {"released_date": "2026-11-04"})
+
+    again = run_project(db, setup["project"])
+    db.commit()
+    assert dict(again.inserted) == {} and dict(again.updated) == {} and dict(again.released) == {}
+
+
 def test_open_manual_change_is_not_overwritten(db, setup):
     run_project(db, setup["project"])
     db.commit()

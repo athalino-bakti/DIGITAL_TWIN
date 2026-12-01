@@ -19,15 +19,16 @@ tidak dihapus (penghapusan butuh keputusan manusia). Tidak commit.
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import app.modules.data.quality.rules  # noqa: F401  (mendaftarkan aturan DIG-31)
 from app.modules.auth.models import AppUser
 from app.modules.data.audit import record_audit
+from app.modules.data.audit_models import AuditLog
 from app.modules.data.etl.assignments import ADD, REMOVE, MemberEvent, merge_assignments
 from app.modules.data.etl.history import apply_history, derive_history
 from app.modules.data.etl.identity import load_alias_index, resolve_plan_assignments
@@ -87,6 +88,7 @@ class EtlReport:
     unchanged: Counter = field(default_factory=Counter)
     rejected: Counter = field(default_factory=Counter)
     skipped_parent: Counter = field(default_factory=Counter)
+    released: Counter = field(default_factory=Counter)
     conflicts: list[dict[str, Any]] = field(default_factory=list)
     problems: list[dict[str, Any]] = field(default_factory=list)
     findings: Counter = field(default_factory=Counter)
@@ -95,7 +97,8 @@ class EtlReport:
         data = asdict(self)
         data["problems"] = data["problems"][:SAMPLE]
         data["problem_count"] = len(self.problems)
-        for key in ("inserted", "updated", "unchanged", "rejected", "skipped_parent", "findings"):
+        for key in ("inserted", "updated", "unchanged", "rejected", "skipped_parent", "released",
+                    "findings"):  # fmt: skip
             data[key] = dict(getattr(self, key))
         return data
 
@@ -350,6 +353,42 @@ def _upsert_simple(db, model, key_column, columns, entity, rows, job_id, report)
         report.updated[entity] += 1
 
 
+def release_stale_assignments(db, current: list[SourceRow], job_id, report) -> None:
+    """Tutup assignment buatan ETL yang tidak lagi diturunkan (review PR #61).
+
+    Assignment dikenali lewat (task, anggota, assigned_date). Bila tanggal itu berubah, misalnya
+    PIC yang tadinya bertanggal planned_start kini actual_start, atau task mulai punya riwayat
+    anggota di Trello, ETL membuat assignment baru. Yang lama ditutup sehari sebelum assignment
+    pengganti paling awal (paling cepat di assigned_date-nya sendiri) supaya beban tidak
+    terhitung dua kali di RLI. Hanya assignment yang dibuat ETL (audit_log sumber `etl`) dan masih
+    terbuka; penugasan dari form atau pengalihan tidak disentuh. Task yang tidak punya assignment
+    lolos validasi di jalan ini juga tidak disentuh, agar penugasan lama tidak hilang hanya karena
+    baris penggantinya ditolak. Baris tidak dihapus.
+    """
+    db.flush()
+    starts: dict[str, date] = {}
+    for row in current:
+        task_id, start = row.values["task_id"], date.fromisoformat(row.values["assigned_date"])
+        starts[task_id] = min(starts.get(task_id, start), start)
+    made_by_etl = select(AuditLog.entity_id).where(
+        AuditLog.entity == "assignments", AuditLog.action == "insert", AuditLog.source == "etl"
+    )
+    stale = db.scalars(
+        select(Assignment).where(
+            Assignment.task_id.in_(starts),
+            Assignment.released_date.is_(None),
+            Assignment.assignment_id.not_in([row.values["assignment_id"] for row in current]),
+            Assignment.assignment_id.in_(made_by_etl),
+        )
+    )
+    for assignment in stale:
+        released = max(assignment.assigned_date, starts[assignment.task_id] - timedelta(days=1))
+        assignment.released_date = released
+        _audit(db, "update", "assignments", assignment.assignment_id, job_id,
+               before={"released_date": None}, after={"released_date": released})  # fmt: skip
+        report.released["assignments"] += 1
+
+
 def run_project(db: Session, project_id: str) -> EtlReport:
     """Jalankan ETL satu proyek dari batch Project Plan sukses terakhirnya. Tidak commit."""
     job_id = latest_plan_job(db, project_id)
@@ -386,6 +425,7 @@ def run_project(db: Session, project_id: str) -> EtlReport:
                    job_id, report)  # fmt: skip
     _upsert_simple(db, Assignment, "assignment_id", ASG_COLUMNS, "assignments", asgs, job_id,
                    report)  # fmt: skip
+    release_stale_assignments(db, asgs, job_id, report)
 
     job = db.get(ImportJob, job_id)
     job.details = {**(job.details or {}), "etl": report.as_dict()}
@@ -394,6 +434,12 @@ def run_project(db: Session, project_id: str) -> EtlReport:
 
 
 def run(db: Session, project_id: str | None = None) -> list[EtlReport]:
+    """ETL semua proyek, atau satu proyek. Tidak commit.
+
+    Dua jalan bersamaan bisa memberi `next_id` DEP/ASG yang sama dan salah satunya gagal 500
+    (review PR #61), jadi jalan berikutnya menunggu sampai transaksi yang sedang berjalan selesai.
+    """
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("etl.load.run"))))
     projects = [project_id] if project_id else plan_projects(db)
     return [run_project(db, p) for p in projects]
 
