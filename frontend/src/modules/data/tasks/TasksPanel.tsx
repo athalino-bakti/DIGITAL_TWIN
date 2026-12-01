@@ -10,7 +10,8 @@ import { listTasks, TASK_STATUSES, TASK_STATUS_LABEL, updateTaskStatus, type Tas
 import { quickChange } from './status';
 import { TaskStatusForm } from './TaskStatusForm';
 
-type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; tasks: Task[] };
+// project: proyek yang dipakai saat data dimuat, supaya hasil proyek lama tidak ditampilkan untuk proyek baru.
+type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; tasks: Task[]; project: string };
 type Filters = { open_only: boolean };
 
 const OPEN: TaskStatus[] = ['not_started', 'in_progress', 'blocked', 'on_hold', 'in_qa'];
@@ -30,12 +31,9 @@ export function TasksPanel() {
 
   const refresh = useCallback((signal?: AbortSignal) => {
     listTasks({ project_id: projectId || undefined, status: filters.open_only ? OPEN : undefined }, signal)
-      .then((tasks) => setLoad({ state: 'ready', tasks }))
+      .then((tasks) => setLoad({ state: 'ready', tasks, project: projectId }))
       .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) setLoad({ state: 'error' }); });
   }, [filters, projectId]);
-
-  // Saat proyek diganti, tampilkan status memuat agar backlog proyek lama tidak sempat terlihat.
-  useEffect(() => { setLoad({ state: 'loading' }); }, [projectId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,8 +41,10 @@ export function TasksPanel() {
     return () => controller.abort();
   }, [refresh]);
 
-  const ready = load.state === 'ready';
-  const tasks = useMemo(() => (ready ? load.tasks : []), [ready, load]);
+  // Data proyek lama dianggap masih memuat sejak render pertama setelah proyek diganti (nit review PR #69).
+  const view: Load = load.state === 'ready' && load.project !== projectId ? { state: 'loading' } : load;
+  const ready = view.state === 'ready';
+  const tasks = useMemo(() => (load.state === 'ready' && load.project === projectId ? load.tasks : []), [load, projectId]);
   const groups = useMemo(() => groupBacklog(tasks), [tasks]);
   const toggle = (key: string) => setCollapsed((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const blocked = tasks.filter((t) => t.status === 'blocked').length;
@@ -102,8 +102,8 @@ export function TasksPanel() {
 
       {notice && <p className={`inline-notice ${notice.tone}`} role="status">{notice.text}<button type="button" className="link-button" onClick={() => setNotice(null)}>Tutup</button></p>}
 
-      {load.state === 'loading' && <div className="empty-state"><p>Memuat task…</p></div>}
-      {load.state === 'error' && (
+      {view.state === 'loading' && <div className="empty-state"><p>Memuat task…</p></div>}
+      {view.state === 'error' && (
         <div className="empty-state">
           <h3>Daftar task belum bisa dimuat</h3>
           <p>Pastikan API dan basis data sudah berjalan.</p>

@@ -60,8 +60,7 @@ export function DataPage() {
     {view === 'ketersediaan' && <AvailabilityPanel />}
     {view === 'libur' && <HolidaysPanel />}
     {view === 'kualitas' && <QualityPanel />}
-    {/* key: form impor dimulai ulang saat proyek di atas tab diganti, supaya tujuan impor ikut proyek itu. */}
-    {view === 'impor' && <ProjectPlanImportPanel key={projectId || 'semua'} />}
+    {view === 'impor' && <ProjectPlanImportPanel />}
     {view === 'alias' && <AliasesPanel />}
     {view === 'trello' && <TrelloListsPanel />}
     {view === 'task-saya' && <MyTasksPanel />}
