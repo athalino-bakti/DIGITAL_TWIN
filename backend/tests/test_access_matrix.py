@@ -25,6 +25,47 @@ OTHER_EXPECTED: dict[tuple[str, str], frozenset[Perm]] = {
     ("GET", "/api/v1/digital-twin/timeline"): frozenset({Perm.BASELINE_READ}),
     ("GET", "/api/v1/digital-twin/dependency"): frozenset({Perm.BASELINE_READ}),
     ("GET", "/api/v1/digital-twin/process-map"): frozenset({Perm.BASELINE_READ}),
+    # Modul tWinner: Simulasi, Evaluasi, dan DSS. Izinnya sama dengan peta EXPECTED di
+    # test_baseline_snapshot_api, test_scenario_api, test_evaluasi_api, test_dss_api, dan
+    # test_dss_baseline_api. Impor baseline snapshot memakai import:run, sisanya baseline:read.
+    ("POST", "/api/v1/simulasi/baseline-snapshots/import"): frozenset({Perm.IMPORT_RUN}),
+    ("POST", "/api/v1/simulasi/baseline-snapshots/import-from-db"): frozenset({Perm.IMPORT_RUN}),
+    ("GET", "/api/v1/simulasi/baseline-snapshots"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/baseline-snapshots/current"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/baseline-snapshots/{snapshot_id}"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/scenarios"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/simulasi/scenarios"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/scenarios/situations"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/scenarios/{scenario_id}"): frozenset({Perm.BASELINE_READ}),
+    ("PATCH", "/api/v1/simulasi/scenarios/{scenario_id}"): frozenset({Perm.BASELINE_READ}),
+    ("DELETE", "/api/v1/simulasi/scenarios/{scenario_id}"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/simulasi/scenarios/{scenario_id}/save"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/simulasi/scenarios/{scenario_id}/duplicate"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/simulasi/scenarios/{scenario_id}/rebase"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/scenarios/{scenario_id}/run-preview"): frozenset(
+        {Perm.BASELINE_READ}
+    ),
+    ("POST", "/api/v1/simulasi/scenarios/{scenario_id}/run"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/scenarios/{scenario_id}/result"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/simulasi/scenarios/{scenario_id}/result/projects/{project_id}"): frozenset(
+        {Perm.BASELINE_READ}
+    ),
+    ("GET", "/api/v1/simulasi/scenarios/{scenario_id}/result/members/{resource_id}"): frozenset(
+        {Perm.BASELINE_READ}
+    ),
+    ("GET", "/api/v1/evaluasi/kpi-definitions"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/evaluasi/runs/{run_id}/kpis"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/evaluasi/runs/{run_id}/kpis"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/evaluasi/compare"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/dss/scenarios"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/dss/scenarios/{scenario_id}/sweep"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/dss/scenarios/{scenario_id}/sweep"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/dss/scenarios/{scenario_id}/sweep/candidates/{candidate_id}"): frozenset(
+        {Perm.BASELINE_READ}
+    ),
+    ("GET", "/api/v1/baseline-dss"): frozenset({Perm.BASELINE_READ}),
+    ("POST", "/api/v1/baseline-dss"): frozenset({Perm.BASELINE_READ}),
+    ("GET", "/api/v1/baseline-dss/candidates/{candidate_id}"): frozenset({Perm.BASELINE_READ}),
 }
 
 # Nilai contoh untuk parameter path. Izin diperiksa sebelum isi permintaan, sehingga peran

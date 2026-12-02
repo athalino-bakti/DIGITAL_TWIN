@@ -8,6 +8,9 @@ import { DataPage } from '../modules/data/DataPage';
 import { DigitalTwinPage } from '../modules/digital-twin/DigitalTwinPage';
 import { SimulasiPage } from '../modules/simulasi/SimulasiPage';
 import { EvaluasiPage } from '../modules/evaluasi/EvaluasiPage';
+import { SimulationResultPage } from '../modules/simulasi/SimulationResultPage';
+import { DssPage } from '../modules/dss/DssPage';
+import { ReportingPage } from '../modules/reporting/ReportingPage';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -38,8 +41,11 @@ export const router = createBrowserRouter([
           {
             element: <RequirePermission permission={PERM.baselineRead} />,
             children: [
-              { path: 'simulasi', element: <SimulasiPage /> },
+              { path: 'simulasi/:scenarioId?', element: <SimulasiPage /> },
+              { path: 'simulasi/:scenarioId/result', element: <SimulationResultPage /> },
               { path: 'evaluasi', element: <EvaluasiPage /> },
+              { path: 'dss', element: <DssPage /> },
+              { path: 'laporan', element: <ReportingPage /> },
             ],
           },
           { path: '*', element: <section className="empty-state"><h2>Halaman tidak ditemukan</h2><Link to="/">Kembali ke halaman awal</Link></section> },
