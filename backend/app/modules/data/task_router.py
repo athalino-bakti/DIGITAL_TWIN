@@ -17,8 +17,8 @@ from app.modules.auth.permissions import Perm
 from app.modules.data import task_service as service
 from app.modules.data.enums import PROJECT_ID_PATTERN, ROLE_ID_PATTERN, TASK_ID_PATTERN, TaskStatus
 from app.modules.data.router import to_http
-from app.modules.data.service import DataValidationError
-from app.modules.data.task_schemas import TaskRead, TaskStatusUpdate
+from app.modules.data.service import ConflictError, DataValidationError
+from app.modules.data.task_schemas import TaskPlanningUpdate, TaskRead, TaskStatusUpdate
 
 router = APIRouter(prefix="/data", tags=["Data"])
 
@@ -33,6 +33,7 @@ SEE_ALL_TASKS = {Perm.WORKLOAD_READ_ALL, Perm.MASTER_DATA_WRITE}
 Db = Annotated[Session, Depends(get_db)]
 Reader = Annotated[AppUser, Depends(require_permission(Perm.MASTER_DATA_READ))]
 TaskIdPath = Annotated[str, Path(pattern=TASK_ID_PATTERN, examples=["TSK-0001"])]
+Planner = Annotated[AppUser, Depends(require_permission(Perm.MASTER_DATA_WRITE))]
 NOT_FOUND = {status.HTTP_404_NOT_FOUND: {"description": "Task tidak ditemukan"}}
 
 
@@ -94,4 +95,19 @@ def update_task_status(db: Db, task_id: TaskIdPath, payload: TaskStatusUpdate) -
     try:
         return service.update_task_status(db, task_id, payload)
     except (service.TaskNotFoundError, DataValidationError) as exc:
+        raise to_http(exc) from exc
+
+
+@router.patch(
+    "/tasks/{task_id}/planning",
+    response_model=TaskRead,
+    responses=NOT_FOUND,
+    summary="Ubah level kompleksitas dan story point task (DIG-239)",
+)
+def update_task_planning(
+    db: Db, user: Planner, task_id: TaskIdPath, payload: TaskPlanningUpdate
+) -> TaskRead:
+    try:
+        return service.update_task_planning(db, task_id, payload, user)
+    except (service.TaskNotFoundError, DataValidationError, ConflictError) as exc:
         raise to_http(exc) from exc

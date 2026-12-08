@@ -32,9 +32,13 @@ export type Task = {
   status: TaskStatus;
   qa_reject_count: number;
   dod_fulfilled: boolean;
+  /** Tabel internal task_story_point, bukan kolom D-05 (DIG-239). */
+  story_points: number | null;
 };
 
 export type TaskStatusInput = Partial<Pick<Task, 'status' | 'actual_start' | 'actual_finish' | 'dod_fulfilled'>>;
+
+export type TaskPlanningInput = Partial<Pick<Task, 'complexity_id' | 'story_points'>>;
 
 type TaskQuery = { project_id?: string; status?: TaskStatus[] };
 
@@ -47,3 +51,4 @@ export function listTasks(params: TaskQuery, signal?: AbortSignal) {
 }
 
 export const updateTaskStatus = (taskId: string, input: TaskStatusInput) => apiPatch<Task>(`/data/tasks/${taskId}/status`, input);
+export const updateTaskPlanning = (taskId: string, input: TaskPlanningInput) => apiPatch<Task>(`/data/tasks/${taskId}/planning`, input);
