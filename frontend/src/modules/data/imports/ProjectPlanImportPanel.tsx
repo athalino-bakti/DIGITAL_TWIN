@@ -36,6 +36,13 @@ export function ProjectPlanImportPanel() {
   // Proyek dari pilihan di atas tab hanya bawaan; begitu diganti manual di sini, pilihan itu dipakai apa adanya.
   const [projectTouched, setProjectTouched] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+
+  // Tujuan impor ikut proyek di atas tab selama belum ada berkas dan belum diganti manual di form.
+  // Bila berkas sudah dipilih, form (pratinjau, pemetaan, sheet) dibiarkan; selisih tujuan
+  // sudah diberitahukan lewat peringatan fileProjectMismatch (review PR #69).
+  useEffect(() => {
+    if (!file && !projectTouched) setProjectId(scopeProjectId || FROM_FILE);
+  }, [scopeProjectId, file, projectTouched]);
   const [sheet, setSheet] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<ColumnOverrides>({});
   const [preview, setPreview] = useState<ProjectPlanResult | null>(null);
