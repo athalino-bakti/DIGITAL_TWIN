@@ -79,6 +79,21 @@ def test_saving_again_replaces_previous_result(db, job_id):
     assert (count(db, DataQualityResult), count(db, RejectedRow)) == (0, 0)
 
 
+def test_saving_other_source_keeps_existing_result(db, job_id):
+    save_report(db, job_id, report())
+    db.commit()
+    plan = Report(
+        "project_plan",
+        summaries=[RuleSummary("DQ-TSK-009", "project_plan", "tasks", "consistency", "tolak",
+                               "Urutan tanggal", 3, 0)],
+    )  # fmt: skip
+    save_report(db, job_id, plan)
+    db.commit()
+    sources = [r.source for r in db.scalars(select(DataQualityResult))]
+    assert sorted(sources) == ["project_plan", "trello", "trello"]
+    assert count(db, RejectedRow) == 2  # temuan trello tetap
+
+
 def test_deleting_job_deletes_its_result(db, job_id):
     save_report(db, job_id, report())
     db.commit()

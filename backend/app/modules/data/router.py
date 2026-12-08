@@ -62,6 +62,11 @@ from app.modules.data.audit_router import router as audit_router  # noqa: E402
 
 router.include_router(audit_router)
 
+# ETL staging ke tabel final (DIG-29) juga di modul terpisah.
+from app.modules.data.etl_router import router as etl_router  # noqa: E402
+
+router.include_router(etl_router)
+
 # Ekspor 11 CSV final sources untuk tWinner (DIG-193) juga di modul terpisah.
 from app.modules.data.final_sources_export import router as final_sources_router  # noqa: E402
 
