@@ -407,11 +407,18 @@ span.calendar-date, span.calendar-date:hover { cursor: default; background: none
 .dep-late-mark { fill: var(--color-danger); }
 .dep-id { font: var(--text-data); font-size: 12px; fill: var(--color-heading); }
 .dep-name { font: var(--text-body-sm); fill: var(--color-body); }
+.dep-meta { font: var(--text-caption); fill: var(--color-body); }
+.dep-status { font-weight: 600; }
+.dep-dot { fill: var(--color-muted); }
+.dep-dot.dot-in_progress, .dep-dot.dot-in_qa { fill: var(--color-info); }
+.dep-dot.dot-blocked { fill: var(--color-danger); }
+.dep-dot.dot-on_hold { fill: var(--color-warning); }
+.dep-dot.dot-done { fill: var(--color-success); }
 .dep-tag { font: var(--text-caption); font-weight: 600; fill: var(--color-heading); }
 .dep-node.is-late .dep-tag { fill: var(--color-danger); }
 .dep-node.is-impacted .dep-tag { fill: #7d5215; }
 .dep-node.is-closed .dep-id, .dep-node.is-closed .dep-name { fill: var(--color-muted); }
-.dep-node.is-selected .dep-id, .dep-node.is-selected .dep-name, .dep-node.is-selected .dep-tag { fill: #fff; }
+.dep-node.is-selected .dep-id, .dep-node.is-selected .dep-name, .dep-node.is-selected .dep-tag, .dep-node.is-selected .dep-meta { fill: #fff; }
 .dep-svg.has-focus .dep-node:not(.is-selected):not(.is-impacted) { opacity: .4; }
 .dep-svg.has-focus .dep-edge:not(.edge-impact) { opacity: .25; }
 .dep-legend { list-style: none; margin: 0; padding: var(--space-5) var(--space-7); border-bottom: 1px solid var(--color-border); }
@@ -554,7 +561,30 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
 .backlog-group-head .gantt-toggle { display: flex; align-items: center; gap: var(--space-3); }
 .backlog-meta { margin-left: auto; font: var(--text-body-sm); color: var(--color-body); }
 .backlog-list { list-style: none; margin: 0; padding: 0; }
-.backlog-item { display: grid; grid-template-columns: 3.5rem 1fr auto auto; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-7); border-top: 1px solid var(--color-border); }
+.backlog-planning { display: inline-flex; gap: var(--space-3); }
+.backlog-warning { font: var(--text-body-sm); color: var(--color-warning); }
+.backlog-item { display: grid; grid-template-columns: 3.5rem 1fr auto auto auto; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-7); border-top: 1px solid var(--color-border); }
 .backlog-item.is-late .backlog-rank { color: var(--color-danger); }
 .backlog-rank { color: var(--color-body); }
 .backlog-main { display: flex; flex-direction: column; min-width: 0; }
+
+/* Penjelasan tiap fitur (DIG-240) */
+.feature-info { margin-bottom: var(--space-5); padding: var(--space-4) var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-left: 3px solid var(--color-info); border-radius: var(--radius-control); font: var(--text-body); color: var(--color-body); }
+.feature-info summary { cursor: pointer; color: var(--color-heading); }
+.feature-info summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.feature-info-more { margin-left: var(--space-3); font: var(--text-body-sm); color: var(--color-info); text-decoration: underline; }
+.feature-info dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-5); margin: var(--space-4) 0 0; }
+.feature-info dt { font: var(--text-label); color: var(--color-heading); }
+.feature-info dd { margin: var(--space-2) 0 0; font: var(--text-body-sm); }
+
+/* Mandays, asal angka heatmap, dan libur dari Google Calendar (DIG-236, DIG-237) */
+.mandays-panel { margin-top: var(--space-6); }
+.heatmap-trace h4 { margin: var(--space-5) 0 var(--space-2); font: var(--text-title); color: var(--color-heading); }
+.heatmap-trace p, .heatmap-trace li { font: var(--text-body-sm); color: var(--color-body); }
+.heatmap-trace ul { margin: var(--space-3) 0 0; padding-left: var(--space-6); }
+.holiday-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.holiday-pick .checkbox { align-items: flex-start; }
+@media (max-width: 900px) {
+  .backlog-item { grid-template-columns: 2.5rem 1fr; padding-left: var(--space-5); padding-right: var(--space-5); }
+  .backlog-item > :nth-child(n + 3) { grid-column: 2; justify-self: start; }
+}
