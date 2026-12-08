@@ -9,6 +9,7 @@ Dokumen ini mengatur di mana kredensial aplikasi J&C disimpan, siapa yang memega
 | `JWT_SECRET_KEY` | Menandatangani token login (DIG-17) | Ya, di luar development nilainya wajib diganti | Acak, minimal 32 karakter |
 | `DATABASE_URL` | Koneksi aplikasi ke PostgreSQL; berisi password | Ya | Di staging pakai role `jc_app` (PR #14, docs/DATABASE_ROLES.md), bukan pemilik basis data |
 | `TRELLO_API_KEY`, `TRELLO_API_TOKEN` | Konektor Trello API (DIG-119), hanya bila `TRELLO_API_ENABLED=true` | Tidak | Token dengan scope **read** saja |
+| `GOOGLE_CALENDAR_API_KEY` | Mengambil hari libur dari Google Calendar (DIG-236). Tanpa kunci, hari libur tetap bisa diisi manual | Tidak | Batasi kunci ke Google Calendar API saja |
 | `TEAMGIT_TOKEN` | Konektor TeamGit (DIG-122) | Tidak | Hanya baca repository (misalnya `read_repository`/`read_api` bila TeamGit berbasis GitLab) |
 | `NOTIFY_WEBHOOK_URL` | Notifikasi job impor gagal (DIG-129, docs/IMPORT_PIPELINE.md) | Tidak | Incoming webhook satu kanal tim saja |
 
