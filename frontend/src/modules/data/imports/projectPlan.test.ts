@@ -7,6 +7,7 @@ import {
   chooseColumn,
   fileHeaders,
   previewAttributes,
+  fileProjectMismatch,
   projectFromFileName,
   readyToImport,
   takenBy,
@@ -58,6 +59,13 @@ describe('pemeriksaan berkas', () => {
     expect(projectFromFileName('project_plan_PRJ-002.xlsx')).toBe('PRJ-002');
     expect(projectFromFileName('PRJ-12.csv')).toBeNull();
     expect(projectFromFileName('rencana.csv')).toBeNull();
+  });
+
+  it('memberi tahu bila PRJ di nama berkas beda dari proyek yang dipilih', () => {
+    expect(fileProjectMismatch('PRJ-001', 'project_plan_PRJ-002.csv')).toBe('PRJ-002');
+    expect(fileProjectMismatch('PRJ-002', 'project_plan_PRJ-002.csv')).toBeNull();
+    expect(fileProjectMismatch('', 'project_plan_PRJ-002.csv')).toBeNull();
+    expect(fileProjectMismatch('PRJ-001', 'rencana.csv')).toBeNull();
   });
 });
 

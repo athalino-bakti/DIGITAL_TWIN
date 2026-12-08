@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthProvider';
 import { allowed } from '../../shared/auth/permissions';
@@ -8,7 +9,9 @@ import { ChangeEventsPanel } from './changes/ChangeEventsPanel';
 import { ComplexityPanel } from './complexity/ComplexityPanel';
 import { ProjectPlanImportPanel } from './imports/ProjectPlanImportPanel';
 import { MyTasksPanel } from './my-tasks/MyTasksPanel';
+import { listProjects, type Project } from './projects/api';
 import { ProjectsPanel } from './projects/ProjectsPanel';
+import { PROJECT_SCOPED_VIEWS, useProjectScope, withProject } from './projectScope';
 import { QualityPanel } from './quality/QualityPanel';
 import { TrelloListsPanel } from './trello-lists/TrelloListsPanel';
 import { ResourcesPanel } from './resources/ResourcesPanel';
@@ -21,12 +24,31 @@ export function DataPage() {
   const { view } = useParams();
   const { user } = useAuth();
   const views = allowed(dataViews, user);
+  const [projectId, setProjectId] = useProjectScope();
+  const [projects, setProjects] = useState<Project[]>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listProjects(controller.signal).then(setProjects).catch(() => setProjects([]));
+    return () => controller.abort();
+  }, []);
+
   if (views.length === 0) return null; // tidak terjadi: /data sudah dijaga RequirePermission
   // Tab yang tidak dikenal atau tidak boleh dibuka dialihkan ke tab pertama yang boleh.
-  if (!views.some((item) => item.key === view)) return <Navigate to={`/data/${views[0].key}`} replace />;
+  if (!views.some((item) => item.key === view)) return <Navigate to={withProject(`/data/${views[0].key}`, projectId)} replace />;
+  const scoped = PROJECT_SCOPED_VIEWS.has(view ?? '');
   return <>
+    {/* Pengelolaan per proyek (umpan balik dosen pembimbing): satu pilihan proyek berlaku untuk semua tab yang per proyek. */}
+    <div className="project-scope" role="group" aria-label="Proyek yang dikelola">
+      <label htmlFor="data-project-scope" className="project-scope-label">Proyek</label>
+      <select id="data-project-scope" className="workload-select" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        <option value="">Semua proyek</option>
+        {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_id} · {p.project_name}</option>)}
+      </select>
+      <span className="project-scope-hint">{scoped ? 'Isi tab ini mengikuti proyek yang dipilih.' : 'Tab ini berlaku lintas proyek.'}</span>
+    </div>
     <nav className="tabs" aria-label="Tampilan Data">
-      {views.map((item) => <NavLink key={item.key} to={`/data/${item.key}`} className={({ isActive }) => isActive ? 'tab active' : 'tab'}>{item.label}</NavLink>)}
+      {views.map((item) => <NavLink key={item.key} to={withProject(`/data/${item.key}`, projectId)} className={({ isActive }) => isActive ? 'tab active' : 'tab'}>{item.label}{PROJECT_SCOPED_VIEWS.has(item.key) && <span className="tab-scope" aria-hidden="true" title="Per proyek">•</span>}</NavLink>)}
     </nav>
     {view === 'proyek' && <ProjectsPanel />}
     {view === 'anggota' && <ResourcesPanel />}

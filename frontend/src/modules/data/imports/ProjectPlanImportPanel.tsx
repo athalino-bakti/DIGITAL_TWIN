@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useProjectScope } from '../projectScope';
 import { listProjects, type Project } from '../projects/api';
 import {
   ATTRIBUTE_LABEL,
@@ -8,6 +9,7 @@ import {
   chooseColumn,
   fileHeaders,
   previewAttributes,
+  fileProjectMismatch,
   projectFromFileName,
   readyToImport,
   uploadErrorMessage,
@@ -28,8 +30,19 @@ const UNMAPPED = '';
  */
 export function ProjectPlanImportPanel() {
   const [projects, setProjects] = useState<Project[] | null>(null);
-  const [projectId, setProjectId] = useState(FROM_FILE);
+  // Proyek yang dipilih di atas tab jadi tujuan awal impor; tetap bisa diganti di sini.
+  const [scopeProjectId] = useProjectScope();
+  const [projectId, setProjectId] = useState(scopeProjectId || FROM_FILE);
+  // Proyek dari pilihan di atas tab hanya bawaan; begitu diganti manual di sini, pilihan itu dipakai apa adanya.
+  const [projectTouched, setProjectTouched] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+
+  // Tujuan impor ikut proyek di atas tab selama belum ada berkas dan belum diganti manual di form.
+  // Bila berkas sudah dipilih, form (pratinjau, pemetaan, sheet) dibiarkan; selisih tujuan
+  // sudah diberitahukan lewat peringatan fileProjectMismatch (review PR #69).
+  useEffect(() => {
+    if (!file && !projectTouched) setProjectId(scopeProjectId || FROM_FILE);
+  }, [scopeProjectId, file, projectTouched]);
   const [sheet, setSheet] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<ColumnOverrides>({});
   const [preview, setPreview] = useState<ProjectPlanResult | null>(null);
@@ -75,15 +88,19 @@ export function ProjectPlanImportPanel() {
     if (!chosen) return;
     const problem = checkFile(chosen);
     if (problem) { setError(problem); return; }
-    if (!projectId && !projectFromFileName(chosen.name)) {
+    // Nama berkas yang memuat PRJ menang atas bawaan dari pilihan di atas tab, seperti sebelum DIG-229.
+    const target = projectFromFileName(chosen.name) && !projectTouched ? FROM_FILE : projectId;
+    if (target !== projectId) setProjectId(target);
+    if (!target && !projectFromFileName(chosen.name)) {
       setError('Pilih proyek, atau beri nama berkas berpola project_plan_PRJ-xxx.');
     }
     setFile(chosen);
-    if (projectId || projectFromFileName(chosen.name)) void check({ file: chosen, projectId, sheet: null, overrides: {} });
+    if (target || projectFromFileName(chosen.name)) void check({ file: chosen, projectId: target, sheet: null, overrides: {} });
   }
 
   function changeProject(value: string) {
     setProjectId(value);
+    setProjectTouched(true);
     setSaved(null);
     if (file && (value || projectFromFileName(file.name))) void check({ file, projectId: value, sheet, overrides });
     else if (file) { setPreview(null); setError('Pilih proyek, atau beri nama berkas berpola project_plan_PRJ-xxx.'); }
@@ -130,6 +147,7 @@ export function ProjectPlanImportPanel() {
   const headers = preview ? fileHeaders(preview) : [];
   const columns = preview ? previewAttributes(preview.mapping) : [];
   const projectName = (id: string) => projects?.find((item) => item.project_id === id)?.project_name;
+  const mismatch = file ? fileProjectMismatch(projectId, file.name) : null;
 
   return (
     <section className="module-panel" aria-labelledby="plan-import-title">
@@ -198,6 +216,9 @@ export function ProjectPlanImportPanel() {
               {preview.sheet_name && <> · sheet {preview.sheet_name}</>}
               {preview.skipped_blank_rows.length > 0 && <> · {preview.skipped_blank_rows.length} baris kosong dilewati (baris {preview.skipped_blank_rows.slice(0, 5).join(', ')}{preview.skipped_blank_rows.length > 5 ? ', …' : ''})</>}
             </p>
+            {mismatch && (
+              <p className="inline-notice warning plan-import-warning" role="status">Nama berkas memuat {mismatch}, tetapi proyek tujuan {preview.project_id}. Data akan diimpor ke {preview.project_id}. Pilih "Ambil dari nama berkas" bila seharusnya ke {mismatch}.</p>
+            )}
             {preview.same_file_job_id !== null && (
               <p className="inline-notice warning plan-import-warning" role="status">Berkas yang sama persis sudah pernah diimpor untuk {preview.project_id} (job {preview.same_file_job_id}). Mengimpor lagi akan membuat batch staging baru.</p>
             )}
