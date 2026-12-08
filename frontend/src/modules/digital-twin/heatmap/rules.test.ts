@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HeatmapCategory, HeatmapCell, HeatmapRow, HeatmapWeek } from './api';
-import { cellAt, cellDetails, describeCell, formatRli, hasOverload, holidayNote, isOverload, rangeLabel, shortDate, summaryText, visibleRows, weekLabel } from './rules';
+import { capacityFormula, mandaysText, cellAt, cellDetails, describeCell, formatRli, hasOverload, holidayNote, isOverload, rangeLabel, shortDate, summaryText, visibleRows, weekLabel } from './rules';
 
 const CATEGORIES: HeatmapCategory[] = [
   { code: 'rendah', label: 'Rendah', min: null, max: 0.5, overload: false },
@@ -135,5 +135,19 @@ describe('deskripsi sel', () => {
     expect(details[0]).toEqual({ label: 'Beban proyek', value: '3,00' });
     expect(details[2]).toEqual({ label: 'Kapasitas', value: '4,67' });
     expect(details[3]).toEqual({ label: 'Hari tersedia', value: '5' });
+  });
+});
+
+describe('asal angka sel (DIG-237)', () => {
+  const base = { week_start: '2026-03-02', rli: 0.975, category: 'penuh', project_load: 2.1, non_project_load: 0.24, capacity: 2.4, available_days: 4, onboarding_factor: 1, tasks: 2, workload_items: 1 };
+
+  it('menulis rumus kapasitas dengan angkanya', () => {
+    expect(capacityFormula({ capacity_reference: 3, working_days: 5, cell: base })).toBe('Kapasitas peran 3,00 × 4/5 hari tersedia × faktor onboarding 1,00 = 2,40.');
+    expect(capacityFormula({ capacity_reference: 3, working_days: 0, cell: base })).toBe('Tidak ada hari kerja di minggu ini.');
+  });
+
+  it('membandingkan mandays dengan hari tersedia, tanpa membagi nol', () => {
+    expect(mandaysText({ mandays_total: 5, cell: base })).toBe('Task minggu ini butuh 5,00 mandays, tersedia 4 hari (125%).');
+    expect(mandaysText({ mandays_total: 5, cell: { ...base, available_days: 0 } })).toBe('Task minggu ini butuh 5,00 mandays, tersedia 0 hari.');
   });
 });

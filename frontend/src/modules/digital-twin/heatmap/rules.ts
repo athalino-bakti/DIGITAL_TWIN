@@ -1,4 +1,4 @@
-import type { HeatmapCategory, HeatmapCell, HeatmapRow, HeatmapWeek } from './api';
+import type { HeatmapCategory, HeatmapCell, HeatmapCellDetail, HeatmapRow, HeatmapWeek } from './api';
 
 /** Pilihan jumlah minggu. Backend menerima 1 s.d. 26, bawaannya 12. */
 export const WEEK_OPTIONS = [8, 12, 26] as const;
@@ -14,7 +14,7 @@ export function formatRli(rli: number | null): string {
   return rli === null ? '–' : rli.toFixed(2).replace('.', ',');
 }
 
-function number2(value: number): string {
+export function number2(value: number): string {
   return value.toFixed(2).replace('.', ',');
 }
 
@@ -89,4 +89,18 @@ export function cellDetails(cell: HeatmapCell): { label: string; value: string }
 export function holidayNote(week: HeatmapWeek): string | null {
   if (week.holidays.length === 0) return null;
   return `${week.holidays.length} hari libur, ${week.working_days} hari kerja`;
+}
+
+/** Rumus kapasitas dengan angka sel ini, supaya bisa dihitung ulang (DIG-237). */
+export function capacityFormula(detail: Pick<HeatmapCellDetail, 'capacity_reference' | 'working_days' | 'cell'>): string {
+  if (detail.working_days === 0) return 'Tidak ada hari kerja di minggu ini.';
+  const { available_days, onboarding_factor, capacity } = detail.cell;
+  return `Kapasitas peran ${number2(detail.capacity_reference)} × ${available_days}/${detail.working_days} hari tersedia × faktor onboarding ${number2(onboarding_factor)} = ${number2(capacity)}.`;
+}
+
+/** Mandays task minggu ini dibanding hari tersedia. */
+export function mandaysText(detail: Pick<HeatmapCellDetail, 'mandays_total' | 'cell'>): string {
+  const available = detail.cell.available_days;
+  const base = `Task minggu ini butuh ${number2(detail.mandays_total)} mandays, tersedia ${available} hari`;
+  return available ? `${base} (${Math.round((detail.mandays_total / available) * 100)}%).` : `${base}.`;
 }

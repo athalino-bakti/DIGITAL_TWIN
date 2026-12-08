@@ -39,6 +39,7 @@ PATH_VALUES = {
     "availability_id": "AVL-999",
     "item_id": "WLI-9999",
     "holiday_date": "2026-12-25",
+    "week_start": "2026-12-21",
 }
 DEFAULT_PATH_VALUE = "999999"
 

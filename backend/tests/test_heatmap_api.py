@@ -222,3 +222,44 @@ def test_roles_without_workload_permission_are_forbidden(client, db, team, role)
 
 def test_heatmap_needs_login(client):
     assert client.get(URL, headers={"Authorization": ""}).status_code == 401
+
+
+# --- DIG-237: asal angka satu sel ---------------------------------------------------------
+
+
+def detail(client, resource_id, week="2026-03-02", headers=None):
+    return client.get(
+        f"{URL}/{resource_id}/{week}", params={"as_of": "2026-03-04"}, headers=headers or {}
+    )
+
+
+def test_cell_detail_adds_up_to_the_cell(client, team):
+    cell = rows(fetch(client))[team["sari"]]["cells"][0]
+    body = detail(client, team["sari"], "2026-03-04").json()  # Rabu, dibulatkan ke Senin
+    assert body["cell"] == cell
+    assert sum(t["contribution"] for t in body["tasks"]) == pytest.approx(cell["project_load"])
+    assert sum(i["contribution"] for i in body["items"]) == pytest.approx(cell["non_project_load"])
+    assert [t["task_id"] for t in body["tasks"]] == ["TSK-0001", "TSK-0002"]
+    # Estimasi 5 hari dibagi rata ke 9 hari kerja (2-13 Maret, libur 9 Maret), 5 hari minggu ini.
+    assert [t["mandays"] for t in body["tasks"]] == [2.78, 2.78]
+    assert body["mandays_total"] == 5.56
+    assert [(a["absence_type"], a["working_days"]) for a in body["absences"]] == [
+        ("planned_leave", 1)
+    ]
+    assert body["holidays"] == []
+
+
+def test_cell_detail_names_the_holidays(client, team):
+    body = detail(client, team["sari"], "2026-03-09").json()
+    assert body["working_days"] == 4
+    assert [h["holiday_name"] for h in body["holidays"]] == ["Libur sintetis"]
+
+
+def test_cell_detail_of_another_member_is_hidden(client, db, team):
+    token = make_token(db, "sari", ["anggota_tim"])
+    db.execute(update(AppUser).where(AppUser.username == "sari").values(resource_id=team["sari"]))
+    db.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+    assert detail(client, team["sari"], headers=headers).status_code == 200
+    assert detail(client, team["budi"], headers=headers).status_code == 404
+    assert detail(client, "RES-999").status_code == 404
