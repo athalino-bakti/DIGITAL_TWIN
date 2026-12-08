@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.modules.data.models import Holiday, Task, TaskDependency
+from app.modules.data.models import Assignment, Holiday, Task, TaskDependency
 from tests.conftest import REQUIRES_DB, error_fields, make_token
 
 pytestmark = REQUIRES_DB
@@ -269,3 +269,37 @@ def test_permission_per_role(client, db, graph, role, expected):
 def test_requires_login(client, graph):
     del client.headers["Authorization"]
     assert client.get(URL, params={"project_id": graph}).status_code == 401
+
+
+def test_nodes_carry_schedule_people_and_complexity(client, db, graph):
+    response = client.post(
+        "/api/v1/data/resources",
+        json={
+            "resource_name": "Sari",
+            "primary_role_id": "ROLE-BE",
+            "secondary_role_ids": [],
+            "cross_role_capable": False,
+            "join_date": "2024-01-01",
+            "seniority": "mid",
+        },
+    )
+    sari = response.json()["resource_id"]
+    for number, released in ((1, None), (2, date(2026, 3, 10))):
+        db.add(
+            Assignment(
+                assignment_id=f"ASG-{number:04d}",
+                task_id=f"TSK-{number:04d}",
+                resource_id=sari,
+                role_in_task="ROLE-BE",
+                assigned_date=date(2026, 3, 5),
+                released_date=released,
+            )
+        )
+    db.commit()
+    client.patch("/api/v1/data/tasks/TSK-0001/planning", json={"story_points": 5})
+    by_id = nodes(fetch(client, graph))
+    first = by_id["TSK-0001"]
+    assert (first["planned_start"], first["actual_start"]) == ("2026-03-05", None)
+    assert (first["complexity_id"], first["complexity_name"]) == ("CX-M", "Medium")
+    assert (first["assignees"], first["story_points"]) == (["Sari"], 5)
+    assert (by_id["TSK-0002"]["assignees"], by_id["TSK-0002"]["story_points"]) == ([], None)

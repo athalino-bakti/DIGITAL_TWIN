@@ -1,13 +1,23 @@
 """Graf dependency, jalur kritis, dan dampak keterlambatan satu proyek (DIG-42, DIG-182)."""
 
+from collections import defaultdict
 from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.data.enums import DependencyType, TaskStatus
-from app.modules.data.models import Holiday, Project, Task, TaskDependency
+from app.modules.data.models import (
+    Assignment,
+    ComplexityLevel,
+    Holiday,
+    Project,
+    Resource,
+    Task,
+    TaskDependency,
+)
 from app.modules.data.service import DataValidationError, FieldError, NotFoundError
+from app.modules.data.story_point_models import TaskStoryPoint
 from app.modules.data.workdays import count_working_days
 from app.modules.digital_twin.cpm import (
     EPSILON,
@@ -107,6 +117,29 @@ def build_dependency_graph(
             cycle = sorted(set(cycle) | set(exc.task_ids))
         focus = DependencyFocus(task_id=focus_task_id, delay_days=delay, affected_count=len(impact))
 
+    complexity_names = dict(
+        db.execute(select(ComplexityLevel.complexity_id, ComplexityLevel.complexity_name))
+        .tuples()
+        .all()
+    )
+    points = dict(
+        db.execute(
+            select(TaskStoryPoint.task_id, TaskStoryPoint.story_points).where(
+                TaskStoryPoint.task_id.in_(by_id)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    assignees: dict[str, list[str]] = defaultdict(list)
+    for assigned_task, name in db.execute(
+        select(Assignment.task_id, Resource.resource_name)
+        .join(Resource, Resource.resource_id == Assignment.resource_id)
+        .where(Assignment.released_date.is_(None), Assignment.task_id.in_(by_id))
+        .order_by(Assignment.assigned_date, Assignment.assignment_id)
+    ):
+        assignees[assigned_task].append(name)
+
     nodes = []
     for task in sorted(tasks, key=lambda t: (t.planned_start, t.task_id)):
         schedule = schedules.get(task.task_id, NO_SCHEDULE)
@@ -120,6 +153,13 @@ def build_dependency_graph(
                 estimated_days=task.estimated_days,
                 planned_start=task.planned_start,
                 planned_finish=task.planned_finish,
+                actual_start=task.actual_start,
+                actual_finish=task.actual_finish,
+                required_role_id=task.required_role_id,
+                complexity_id=task.complexity_id,
+                complexity_name=complexity_names[task.complexity_id],
+                story_points=points.get(task.task_id),
+                assignees=assignees.get(task.task_id, []),
                 earliest_start=round(schedule.earliest_start, 2),
                 earliest_finish=round(schedule.earliest_finish, 2),
                 latest_start=round(schedule.latest_start, 2),
