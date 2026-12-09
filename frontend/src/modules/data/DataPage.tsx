@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthProvider';
 import { allowed } from '../../shared/auth/permissions';
+import { FeatureInfo } from '../../shared/components/FeatureInfo';
 import { AliasesPanel } from './aliases/AliasesPanel';
 import { AvailabilityPanel } from './availability/AvailabilityPanel';
 import { HolidaysPanel } from './availability/HolidaysPanel';
 import { ChangeEventsPanel } from './changes/ChangeEventsPanel';
 import { ComplexityPanel } from './complexity/ComplexityPanel';
 import { ProjectPlanImportPanel } from './imports/ProjectPlanImportPanel';
+import { DATA_INFO } from './info';
 import { MyTasksPanel } from './my-tasks/MyTasksPanel';
 import { listProjects, type Project } from './projects/api';
 import { ProjectsPanel } from './projects/ProjectsPanel';
@@ -50,6 +52,7 @@ export function DataPage() {
     <nav className="tabs" aria-label="Tampilan Data">
       {views.map((item) => <NavLink key={item.key} to={withProject(`/data/${item.key}`, projectId)} className={({ isActive }) => isActive ? 'tab active' : 'tab'}>{item.label}{PROJECT_SCOPED_VIEWS.has(item.key) && <span className="tab-scope" aria-hidden="true" title="Per proyek">•</span>}</NavLink>)}
     </nav>
+    {view && DATA_INFO[view] && <FeatureInfo key={view} info={DATA_INFO[view]} />}
     {view === 'proyek' && <ProjectsPanel />}
     {view === 'anggota' && <ResourcesPanel />}
     {view === 'peran' && <RolesPanel />}

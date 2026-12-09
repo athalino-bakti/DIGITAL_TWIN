@@ -10,6 +10,7 @@ import app.modules.data.models  # noqa: F401  (mendaftarkan D-01 s.d. D-11 ke me
 import app.modules.data.quality_models  # noqa: F401  (mendaftarkan hasil kualitas data)
 import app.modules.data.resource_alias_models  # noqa: F401  (mendaftarkan resource_alias)
 import app.modules.data.staging_models  # noqa: F401  (mendaftarkan staging Trello dan Project Plan)
+import app.modules.data.story_point_models  # noqa: F401  (mendaftarkan task_story_point)
 import app.modules.data.support_models  # noqa: F401  (mendaftarkan tabel pendukung 7.3)
 import app.modules.digital_twin.rli_snapshot  # noqa: F401  (mendaftarkan rli_snapshot ke metadata)
 from app.db.base import Base

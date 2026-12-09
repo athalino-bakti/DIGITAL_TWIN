@@ -20,12 +20,16 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | PATCH | `/data/change-events/{event_id}` | `change_event:write` | ✓ | ✓ | – | – | – |
 | DELETE | `/data/change-events/{event_id}` | `change_event:write` | ✓ | ✓ | – | – | – |
 | GET | `/data/complexity-levels` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
+| GET | `/data/complexity-levels/mandays` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | PATCH | `/data/complexity-levels/{complexity_id}` | `master_data:write` | – | – | – | ✓ | – |
 | GET | `/data/event-log` | `event_log:export` | – | ✓ | – | ✓ | – |
 | GET | `/data/event-log.xes` | `event_log:export` | – | ✓ | – | ✓ | – |
 | POST | `/data/event-log/rebuild` | `import:run` | – | – | – | ✓ | – |
+| GET | `/data/final-sources.zip` | `data_quality:read` + `workload:read_all` | – | ✓ | – | – | – |
 | GET | `/data/holidays` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | POST | `/data/holidays` | `master_data:write` | – | – | – | ✓ | – |
+| POST | `/data/holidays/batch` | `master_data:write` | – | – | – | ✓ | – |
+| GET | `/data/holidays/calendar` | `master_data:write` | – | – | – | ✓ | – |
 | PATCH | `/data/holidays/{holiday_date}` | `master_data:write` | – | – | – | ✓ | – |
 | DELETE | `/data/holidays/{holiday_date}` | `master_data:write` | – | – | – | ✓ | – |
 | GET | `/data/import-jobs` | `data_quality:read` | – | ✓ | – | ✓ | – |
@@ -59,6 +63,7 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/data/tasks` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | GET | `/data/tasks/{task_id}` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | GET | `/data/tasks/{task_id}/assignments` | `workload:read_all` | ✓ | ✓ | – | – | – |
+| PATCH | `/data/tasks/{task_id}/planning` | `master_data:write` | – | – | – | ✓ | – |
 | GET | `/data/tasks/{task_id}/replacement-candidates` | `workload:read_all` | ✓ | ✓ | – | – | – |
 | PATCH | `/data/tasks/{task_id}/status` | `master_data:write` | – | – | – | ✓ | – |
 | POST | `/data/tasks/{task_id}/takeover` | `availability:write` | ✓ | ✓ | – | – | – |
@@ -74,5 +79,6 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/digital-twin/summary` | `baseline:read` | ✓ | ✓ | – | – | – |
 | GET | `/digital-twin/timeline` | `baseline:read` | ✓ | ✓ | – | – | – |
 | GET | `/digital-twin/workload-heatmap` | `workload:read_all` atau `workload:read_own` | ✓ | ✓ | ✓ | – | – |
+| GET | `/digital-twin/workload-heatmap/{resource_id}/{week_start}` | `workload:read_all` atau `workload:read_own` | ✓ | ✓ | ✓ | – | – |
 | GET | `/health` | publik | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/health/ready` | publik | ✓ | ✓ | ✓ | ✓ | ✓ |

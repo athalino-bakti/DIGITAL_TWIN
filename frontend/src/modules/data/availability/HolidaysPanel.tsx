@@ -4,6 +4,7 @@ import { useCan } from '../../../shared/auth/usePermission';
 import { PERM } from '../../../shared/auth/permissions';
 import { createHoliday, deleteHoliday, listHolidays, updateHoliday, type Holiday } from './api';
 import { formatLong, isValidIso, todayIso } from './dates';
+import { HolidayCalendarDialog } from './HolidayCalendarDialog';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; holidays: Holiday[] };
 
@@ -12,6 +13,7 @@ export function HolidaysPanel() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const canWrite = useCan(PERM.masterDataWrite);
   const [editing, setEditing] = useState<Holiday | 'new' | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
@@ -58,7 +60,10 @@ export function HolidaysPanel() {
           <h2 id="holidays-title">Hari libur</h2>
           <p className="panel-subtitle">D-11 holidays. Libur nasional dan cuti bersama, tidak dihitung sebagai hari kerja.</p>
         </div>
-        {canWrite && <button type="button" className="button" disabled={load.state !== 'ready'} onClick={() => { setNotice(null); setEditing('new'); }}>Tambah hari libur</button>}
+        {canWrite && <div className="row-actions">
+          <button type="button" className="button button-ghost" disabled={load.state !== 'ready'} onClick={() => { setNotice(null); setEditing('new'); }}>Tambah manual</button>
+          <button type="button" className="button" disabled={load.state !== 'ready'} onClick={() => { setNotice(null); setCalendarOpen(true); }}>Ambil dari Google Calendar</button>
+        </div>}
       </div>
 
       <div className="panel-toolbar">
@@ -83,7 +88,7 @@ export function HolidaysPanel() {
       {load.state === 'ready' && holidays.length === 0 && (
         <div className="empty-state">
           <h3>Belum ada hari libur di {year}</h3>
-          <p>Isi libur nasional dan cuti bersama sesuai SKB tiga menteri agar perhitungan hari kerja tepat.</p>
+          <p>Ambil dari Google Calendar atau isi manual sesuai SKB tiga menteri agar perhitungan hari kerja tepat.</p>
         </div>
       )}
 
@@ -131,6 +136,17 @@ export function HolidaysPanel() {
         </div>
       )}
 
+      {calendarOpen && (
+        <HolidayCalendarDialog
+          year={year}
+          onClose={() => setCalendarOpen(false)}
+          onSaved={({ added, skipped }) => {
+            setCalendarOpen(false);
+            setNotice({ tone: 'success', text: `${added} hari libur ditambahkan${skipped ? `, ${skipped} dilewati karena sudah tercatat` : ''}.` });
+            refresh();
+          }}
+        />
+      )}
       {editing !== null && <HolidayForm holiday={editing === 'new' ? null : editing} onSubmit={save} onClose={() => setEditing(null)} />}
     </section>
   );

@@ -5,6 +5,7 @@ import { useCan } from '../../../shared/auth/usePermission';
 import { listProjects, type Project } from '../../data/projects/api';
 import { listResources, listRoles, type Resource, type Role } from '../../data/resources/api';
 import { getWorkloadHeatmap, type HeatmapCell, type HeatmapRow, type WorkloadHeatmap } from './api';
+import { CellDetail } from './CellDetail';
 import { categoryOf, cellAt, cellDetails, DEFAULT_WEEKS, describeCell, formatRli, holidayNote, rangeLabel, shortDate, summaryText, visibleRows, WEEK_OPTIONS, weekLabel } from './rules';
 
 type Options = { projects: Project[]; resources: Resource[]; roles: Role[] };
@@ -189,6 +190,7 @@ export function HeatmapPanel() {
             <dl className="heatmap-detail-list">
               {cellDetails(picked.cell).map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
             </dl>
+            <CellDetail resourceId={picked.row.resource_id} weekStart={picked.cell.week_start} />
           </aside>
         )}
       </>}

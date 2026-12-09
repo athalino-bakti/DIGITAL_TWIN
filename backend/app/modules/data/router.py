@@ -16,6 +16,7 @@ from app.modules.data.enums import (
     ROLE_ID_PATTERN,
     ProjectStatus,
 )
+from app.modules.data.mandays_service import ComplexityMandays, compare_mandays
 from app.modules.data.schemas import (
     AvailabilityCreate,
     AvailabilityRead,
@@ -191,6 +192,19 @@ def delete_project(db: Db, project_id: ProjectIdPath) -> Response:
 def list_complexity_levels(db: Db) -> list[ComplexityRead]:
     """Urut dari level tersulit, beserta jumlah task yang memakai tiap level."""
     return service.list_complexity_levels(db)
+
+
+@router.get(
+    "/complexity-levels/mandays",
+    dependencies=MASTER_READ,
+    response_model=list[ComplexityMandays],
+    summary="Bandingkan rentang hari D-04 dengan mandays estimasi dan aktual task (DIG-237)",
+)
+def complexity_mandays(
+    db: Db, project_id: Annotated[str | None, Query(pattern=PROJECT_ID_PATTERN)] = None
+) -> list[ComplexityMandays]:
+    """Hanya angka gabungan per level, tanpa nama task atau anggota."""
+    return compare_mandays(db, project_id)
 
 
 @router.patch(

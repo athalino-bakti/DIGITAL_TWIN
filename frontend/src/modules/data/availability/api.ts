@@ -47,3 +47,10 @@ export const listHolidays = (year?: number, signal?: AbortSignal) => apiGet<Holi
 export const createHoliday = (input: Omit<Holiday, 'is_weekend'>) => apiPost<Holiday>('/data/holidays', input);
 export const updateHoliday = (date: string, holiday_name: string) => apiPatch<Holiday>(`/data/holidays/${date}`, { holiday_name });
 export const deleteHoliday = (date: string) => apiDelete(`/data/holidays/${date}`);
+
+/** Hari libur dari Google Calendar, belum tersimpan (DIG-236). */
+export type CalendarHoliday = Holiday & { is_national: boolean; recorded_name: string | null };
+export type HolidayBatchResult = { added: number; skipped: number };
+
+export const previewHolidayCalendar = (year: number, signal?: AbortSignal) => apiGet<CalendarHoliday[]>(`/data/holidays/calendar${query({ year })}`, signal);
+export const addHolidays = (holidays: Omit<Holiday, 'is_weekend'>[]) => apiPost<HolidayBatchResult>('/data/holidays/batch', { holidays });

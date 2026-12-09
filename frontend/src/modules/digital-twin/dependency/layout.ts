@@ -5,7 +5,7 @@ export type Point = { x: number; y: number; layer: number; row: number };
 export type Size = { nodeWidth: number; nodeHeight: number; gapX: number; gapY: number; padding: number };
 export type Layout = { points: Map<string, Point>; width: number; height: number };
 
-export const DEFAULT_SIZE: Size = { nodeWidth: 190, nodeHeight: 44, gapX: 80, gapY: 12, padding: 16 };
+export const DEFAULT_SIZE: Size = { nodeWidth: 256, nodeHeight: 118, gapX: 72, gapY: 16, padding: 16 };
 
 /** Task yang punya minimal satu dependency (sebagai prasyarat atau penerus). */
 export function connectedIds(links: Link[]): Set<string> {

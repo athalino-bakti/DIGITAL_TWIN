@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -9,7 +9,13 @@ from app.modules.auth import service as auth_service
 from app.modules.auth.dependencies import FORBIDDEN, CurrentUser, require_permission
 from app.modules.auth.permissions import Perm
 from app.modules.data.enums import PROJECT_ID_PATTERN, RESOURCE_ID_PATTERN, ROLE_ID_PATTERN
-from app.modules.digital_twin import heatmap_service, summary_service, timeline_service
+from app.modules.digital_twin import (
+    heatmap_detail,
+    heatmap_service,
+    summary_service,
+    timeline_service,
+)
+from app.modules.digital_twin.heatmap_detail import HeatmapCellDetail
 from app.modules.digital_twin.heatmap_schemas import WorkloadHeatmap
 from app.modules.digital_twin.summary_schemas import BaselineSummary
 from app.modules.digital_twin.timeline_schemas import TimelineResponse
@@ -92,3 +98,34 @@ def workload_heatmap(
     return heatmap_service.build_heatmap(
         db, start, weeks, as_of, role_id=role_id, project_id=project_id, resource_id=resource_id
     )
+
+
+@router.get(
+    "/workload-heatmap/{resource_id}/{week_start}",
+    response_model=HeatmapCellDetail,
+    responses={
+        403: {"description": "Tanpa izin workload:read_all maupun workload:read_own"},
+        404: {"description": "Anggota tidak ditemukan, belum bergabung, atau bukan miliknya"},
+    },
+    summary="Asal angka satu sel heatmap: task, beban non-proyek, cuti, dan libur (DIG-237)",
+)
+def workload_heatmap_detail(
+    db: Db,
+    user: CurrentUser,
+    resource_id: Annotated[str, Path(pattern=RESOURCE_ID_PATTERN, examples=["RES-001"])],
+    week_start: Annotated[date, Path(description="Dibulatkan ke Senin minggu itu")],
+    as_of: Annotated[
+        date | None, Query(description="Tanggal acuan task terbuka, bawaan hari ini")
+    ] = None,
+) -> HeatmapCellDetail:
+    """Izin sama dengan heatmap: pemegang `workload:read_own` saja hanya melihat dirinya."""
+    permissions = auth_service.get_user_permissions(db, user.user_id)
+    if not permissions & {Perm.WORKLOAD_READ_ALL, Perm.WORKLOAD_READ_OWN}:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=FORBIDDEN)
+    not_found = HTTPException(status.HTTP_404_NOT_FOUND, detail="Anggota tidak ditemukan")
+    if Perm.WORKLOAD_READ_ALL not in permissions and user.resource_id != resource_id:
+        raise not_found
+    try:
+        return heatmap_detail.build_detail(db, resource_id, week_start, as_of or date.today())
+    except heatmap_detail.MemberNotFoundError as exc:
+        raise not_found from exc
