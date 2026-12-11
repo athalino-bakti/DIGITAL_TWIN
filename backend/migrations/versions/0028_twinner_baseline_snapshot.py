@@ -8,13 +8,11 @@ setelah dibuat; skenario menunjuk `snapshot_id`.
 Tanpa foreign key ke schema `public`, dan tanpa GRANT: default privileges jc_app (0014) hanya
 berlaku di schema `public`, sehingga jc_app tetap tidak punya akses ke tabel di sini.
 
-Diporting dari repo tWinner (aslinya revisi 0021, dinomori ulang saat integrasi). Nomor
-0027 sengaja dilewati karena dipakai branch feat/DIG-44-final-sources-twinner
-(0027_rli_snapshot). Saat branch itu digabung, ubah `down_revision` di bawah menjadi
-"0027" supaya migrasi tetap satu head.
+Diporting dari repo tWinner (aslinya revisi 0021, dinomori ulang saat integrasi). Dirantai
+setelah 0027_rli_snapshot (feat/DIG-44-final-sources-twinner) supaya migrasi tetap satu head.
 
 Revision ID: 0028
-Revises: 0026
+Revises: 0027
 """
 
 from typing import Sequence, Union
@@ -24,7 +22,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0028"
-down_revision: Union[str, Sequence[str], None] = "0026"
+down_revision: Union[str, Sequence[str], None] = "0027"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
