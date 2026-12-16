@@ -401,8 +401,9 @@ def keep_app_assignments(db, rows: list[SourceRow], report) -> tuple[list[Source
       `released_date` terakhir yang ditulis ETL di audit_log: sama dengan nilai sekarang berarti
       ETL yang menutup, jadi ETL boleh membukanya lagi.
     - Task yang punya pengalihan dari aplikasi (`is_takeover`, tidak dibuat ETL) tidak diberi
-      assignment baru, karena PIC di Project Plan bisa masih orang lama. Barisnya dilaporkan
-      sebagai konflik. Pergantian berikutnya pada task itu dicatat lewat aplikasi.
+      assignment baru dan assignment lamanya tidak dibuka lagi, termasuk yang ditutup ETL, karena
+      PIC di Project Plan bisa masih orang lama. Barisnya dilaporkan sebagai konflik. Pergantian
+      berikutnya pada task itu dicatat lewat aplikasi.
     """
     db.flush()
     task_ids = {row.values["task_id"] for row in rows}
@@ -442,7 +443,8 @@ def keep_app_assignments(db, rows: list[SourceRow], report) -> tuple[list[Source
                 continue
         else:
             released = current.released_date.isoformat() if current.released_date else ""
-            if released and last_release.get(current.assignment_id) != released:
+            closed_by_etl = last_release.get(current.assignment_id) == released
+            if released and (values["task_id"] in handed_over or not closed_by_etl):
                 conflict = (released, values["released_date"])
                 values["released_date"] = released
             if current.is_takeover and current.assignment_id not in made_by_etl:

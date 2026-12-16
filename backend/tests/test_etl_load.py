@@ -295,13 +295,13 @@ def run_etl(db, setup, rows=None):
     return report
 
 
-def hand_over(client, setup) -> str:
+def hand_over(client, setup, day="2026-11-04") -> str:
     """Alihkan TSK-0001 dari Sari ke Budi lewat endpoint aplikasi."""
     budi = member(client, "Budi Santoso")
     response = client.post(
         f"{DATA}/tasks/TSK-0001/takeover",
         json={"from_resource_id": setup["sari"], "to_resource_id": budi,
-              "takeover_date": "2026-11-04"},
+              "takeover_date": day},
     )  # fmt: skip
     assert response.status_code in (200, 201), response.text
     return budi
@@ -337,6 +337,19 @@ def test_takeover_survives_actual_start_filled_later(client, db, setup, start):
     report = run_etl(db, setup, rows)
     assert active(db) == [budi]
     assert [c["field"] for c in report.conflicts] == ["assignments"]
+
+
+def test_takeover_survives_start_date_changed_back(client, db, setup):
+    """Assignment lama yang ditutup ETL tidak dibuka lagi setelah task dialihkan dari aplikasi."""
+    run_etl(db, setup)
+    rows = [dict(r) for r in setup["rows"]]
+    rows[0]["actual_start"] = "05/11/2026"
+    run_etl(db, setup, rows)  # ETL menutup assignment 2 Nov dan membuat assignment 5 Nov
+    budi = hand_over(client, setup, "2026-11-09")
+    for start in ("", "06/11/2026", "05/11/2026"):
+        rows[0]["actual_start"] = start
+        run_etl(db, setup, rows)
+        assert active(db) == [budi]
 
 
 def test_pic_changed_to_the_replacement_is_not_assigned_twice(client, db, setup):
