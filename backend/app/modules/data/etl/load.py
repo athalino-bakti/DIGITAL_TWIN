@@ -12,8 +12,9 @@ Alur per proyek (RANCANGAN_ETL_DIG-29.md bagian 3):
    dan update dicatat `record_audit(source="etl", import_job_id=job)`.
 
 Idempoten: menjalankan ulang pada data yang sama tidak menulis apa pun, karena ID lama dipakai
-ulang dan `record_audit` melewati update tanpa beda. Baris final yang hilang dari Project Plan
-tidak dihapus (penghapusan butuh keputusan manusia). Tidak commit.
+ulang dan `record_audit` melewati update tanpa beda. Task dan assignment yang hilang dari Project
+Plan tidak dihapus (penghapusan butuh keputusan manusia). Dependensi buatan ETL yang tidak lagi
+ditulis di baris task-nya dihapus dan dicatat di `audit_log`. Tidak commit.
 """
 
 from collections import Counter
@@ -89,6 +90,7 @@ class EtlReport:
     rejected: Counter = field(default_factory=Counter)
     skipped_parent: Counter = field(default_factory=Counter)
     released: Counter = field(default_factory=Counter)
+    deleted: Counter = field(default_factory=Counter)
     conflicts: list[dict[str, Any]] = field(default_factory=list)
     problems: list[dict[str, Any]] = field(default_factory=list)
     findings: Counter = field(default_factory=Counter)
@@ -98,7 +100,7 @@ class EtlReport:
         data["problems"] = data["problems"][:SAMPLE]
         data["problem_count"] = len(self.problems)
         for key in ("inserted", "updated", "unchanged", "rejected", "skipped_parent", "released",
-                    "findings"):  # fmt: skip
+                    "deleted", "findings"):  # fmt: skip
             data[key] = dict(getattr(self, key))
         return data
 
@@ -353,6 +355,107 @@ def _upsert_simple(db, model, key_column, columns, entity, rows, job_id, report)
         report.updated[entity] += 1
 
 
+def _made_by_etl(entity: str):
+    return select(AuditLog.entity_id).where(
+        AuditLog.entity == entity, AuditLog.action == "insert", AuditLog.source == "etl"
+    )
+
+
+def delete_stale_dependencies(db, candidates: Candidates, project_id, job_id, report) -> None:
+    """Hapus dependensi buatan ETL yang tidak ada lagi di batch terbaru (review PR #61, 9 Des).
+
+    Tanpa ini, dependensi yang dibalik di Project Plan meninggalkan dua arah di D-06 dan jalur
+    kritis tidak bisa dihitung. Hanya untuk task yang barisnya ada di batch; pasangan yang masih
+    tertulis di Project Plan tetap dipertahankan walaupun barisnya ditolak validator. Dependensi
+    yang tidak dibuat ETL (audit_log) tidak disentuh.
+    """
+    planned = {row.values["task_id"] for row in candidates.tables["tasks"]}
+    pairs = {
+        (row.values["task_id"], row.values["depends_on_task_id"])
+        for row in candidates.tables["task_dependencies"]
+    }
+    stale = db.scalars(
+        select(TaskDependency)
+        .join(Task, Task.task_id == TaskDependency.task_id)
+        .where(
+            Task.project_id == project_id,
+            TaskDependency.task_id.in_(planned),
+            TaskDependency.dependency_id.in_(_made_by_etl("task_dependencies")),
+        )
+        .order_by(TaskDependency.dependency_id)
+    ).all()
+    for dep in stale:
+        if (dep.task_id, dep.depends_on_task_id) in pairs:
+            continue
+        before = {c: getattr(dep, c) for c in DEP_COLUMNS}
+        _audit(db, "delete", "task_dependencies", dep.dependency_id, job_id, before=before)
+        db.delete(dep)
+        report.deleted["task_dependencies"] += 1
+    db.flush()
+
+
+def keep_app_assignments(db, rows: list[SourceRow], report) -> tuple[list[SourceRow], set[str]]:
+    """(baris yang boleh dimuat, task yang sudah dialihkan dari aplikasi) (review PR #61, 9 Des).
+
+    - `released_date` yang diisi di luar ETL tidak ditimpa. Penutupan oleh ETL dikenali dari nilai
+      `released_date` terakhir yang ditulis ETL di audit_log: sama dengan nilai sekarang berarti
+      ETL yang menutup, jadi ETL boleh membukanya lagi.
+    - Task yang punya pengalihan dari aplikasi (`is_takeover`, tidak dibuat ETL) tidak diberi
+      assignment baru, karena PIC di Project Plan bisa masih orang lama. Barisnya dilaporkan
+      sebagai konflik. Pergantian berikutnya pada task itu dicatat lewat aplikasi.
+    """
+    db.flush()
+    task_ids = {row.values["task_id"] for row in rows}
+    existing = {
+        a.assignment_id: a
+        for a in db.scalars(select(Assignment).where(Assignment.task_id.in_(task_ids)))
+    }
+    made_by_etl = set(db.scalars(_made_by_etl("assignments")))
+    handed_over = {
+        a.task_id for a in existing.values() if a.is_takeover and a.assignment_id not in made_by_etl
+    }
+    last_release: dict[str, str | None] = {}
+    for entry in db.scalars(
+        select(AuditLog)
+        .where(
+            AuditLog.entity == "assignments",
+            AuditLog.source == "etl",
+            AuditLog.entity_id.in_(existing),
+        )
+        .order_by(AuditLog.audit_id)
+    ):
+        if entry.after and "released_date" in entry.after:
+            last_release[entry.entity_id] = entry.after["released_date"]
+
+    kept = []
+    for row in rows:
+        values = dict(row.values)
+        current = existing.get(values["assignment_id"])
+        conflict = None
+        if current is None:
+            if values["task_id"] in handed_over:
+                incoming = f"{values['resource_id']} mulai {values['assigned_date']}"
+                report.conflicts.append(
+                    {"task_id": values["task_id"], "field": "assignments",
+                     "current": "dialihkan dari aplikasi", "incoming": incoming}
+                )  # fmt: skip
+                continue
+        else:
+            released = current.released_date.isoformat() if current.released_date else ""
+            if released and last_release.get(current.assignment_id) != released:
+                conflict = (released, values["released_date"])
+                values["released_date"] = released
+            if current.is_takeover and current.assignment_id not in made_by_etl:
+                values["is_takeover"] = "true"
+        if conflict and conflict[0] != conflict[1]:
+            report.conflicts.append(
+                {"task_id": values["task_id"], "field": "released_date",
+                 "current": conflict[0], "incoming": conflict[1] or None}
+            )  # fmt: skip
+        kept.append(SourceRow(row.number, row.key, values))
+    return kept, handed_over
+
+
 def release_stale_assignments(db, current: list[SourceRow], job_id, report) -> None:
     """Tutup assignment buatan ETL yang tidak lagi diturunkan (review PR #61).
 
@@ -364,21 +467,23 @@ def release_stale_assignments(db, current: list[SourceRow], job_id, report) -> N
     terbuka; penugasan dari form atau pengalihan tidak disentuh. Task yang tidak punya assignment
     lolos validasi di jalan ini juga tidak disentuh, agar penugasan lama tidak hilang hanya karena
     baris penggantinya ditolak. Baris tidak dihapus.
+
+    Batasan: bila satu task punya beberapa anggota dan hanya baris pengganti salah satunya yang
+    ditolak validator, assignment lama anggota itu tetap ditutup karena task-nya masih punya
+    assignment lain yang lolos. Penolakannya tampil di laporan kualitas; assignment terbentuk lagi
+    setelah barisnya diperbaiki dan ETL dijalankan ulang.
     """
     db.flush()
     starts: dict[str, date] = {}
     for row in current:
         task_id, start = row.values["task_id"], date.fromisoformat(row.values["assigned_date"])
         starts[task_id] = min(starts.get(task_id, start), start)
-    made_by_etl = select(AuditLog.entity_id).where(
-        AuditLog.entity == "assignments", AuditLog.action == "insert", AuditLog.source == "etl"
-    )
     stale = db.scalars(
         select(Assignment).where(
             Assignment.task_id.in_(starts),
             Assignment.released_date.is_(None),
             Assignment.assignment_id.not_in([row.values["assignment_id"] for row in current]),
-            Assignment.assignment_id.in_(made_by_etl),
+            Assignment.assignment_id.in_(_made_by_etl("assignments")),
         )
     )
     for assignment in stale:
@@ -421,11 +526,15 @@ def run_project(db: Session, project_id: str) -> EtlReport:
     asgs = [r for r in accepted["assignments"] if r.values["task_id"] in present]
     report.skipped_parent["task_dependencies"] = len(accepted["task_dependencies"]) - len(deps)
     report.skipped_parent["assignments"] = len(accepted["assignments"]) - len(asgs)
+    delete_stale_dependencies(db, candidates, project_id, job_id, report)
+    asgs, handed_over = keep_app_assignments(db, asgs, report)
     _upsert_simple(db, TaskDependency, "dependency_id", DEP_COLUMNS, "task_dependencies", deps,
                    job_id, report)  # fmt: skip
     _upsert_simple(db, Assignment, "assignment_id", ASG_COLUMNS, "assignments", asgs, job_id,
                    report)  # fmt: skip
-    release_stale_assignments(db, asgs, job_id, report)
+    release_stale_assignments(
+        db, [r for r in asgs if r.values["task_id"] not in handed_over], job_id, report
+    )
 
     job = db.get(ImportJob, job_id)
     job.details = {**(job.details or {}), "etl": report.as_dict()}

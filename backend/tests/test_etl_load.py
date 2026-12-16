@@ -282,3 +282,121 @@ def test_endpoint_runs_etl_and_needs_known_project(client, setup):
     assert response.status_code == 200, response.text
     assert response.json()[0]["inserted"]["tasks"] == 2
     assert client.post(f"{DATA}/etl/run", params={"project_id": "PRJ-999"}).status_code == 404
+
+
+# --- review PR #61 tanggal 9 Desember ----------------------------------------------------------
+
+
+def run_etl(db, setup, rows=None):
+    if rows is not None:
+        batch(db, setup["project"], rows)
+    report = run_project(db, setup["project"])
+    db.commit()
+    return report
+
+
+def hand_over(client, setup) -> str:
+    """Alihkan TSK-0001 dari Sari ke Budi lewat endpoint aplikasi."""
+    budi = member(client, "Budi Santoso")
+    response = client.post(
+        f"{DATA}/tasks/TSK-0001/takeover",
+        json={"from_resource_id": setup["sari"], "to_resource_id": budi,
+              "takeover_date": "2026-11-04"},
+    )  # fmt: skip
+    assert response.status_code in (200, 201), response.text
+    return budi
+
+
+def active(db) -> list[str]:
+    db.expire_all()
+    return list(
+        db.scalars(
+            select(Assignment.resource_id).where(
+                Assignment.task_id == "TSK-0001", Assignment.released_date.is_(None)
+            )
+        )
+    )
+
+
+def test_takeover_from_app_survives_rerun(client, db, setup):
+    run_etl(db, setup)
+    budi = hand_over(client, setup)
+    for _ in range(2):
+        report = run_etl(db, setup)
+        assert active(db) == [budi]
+        assert dict(report.inserted) == {} and dict(report.updated) == {}
+
+
+@pytest.mark.parametrize("start", ["03/11/2026", "05/11/2026"])
+def test_takeover_survives_actual_start_filled_later(client, db, setup, start):
+    """PIC di Project Plan masih orang lama, sebelum maupun sesudah tanggal pengalihan."""
+    run_etl(db, setup)
+    budi = hand_over(client, setup)
+    rows = [dict(r) for r in setup["rows"]]
+    rows[0]["actual_start"] = start
+    report = run_etl(db, setup, rows)
+    assert active(db) == [budi]
+    assert [c["field"] for c in report.conflicts] == ["assignments"]
+
+
+def test_pic_changed_to_the_replacement_is_not_assigned_twice(client, db, setup):
+    run_etl(db, setup)
+    budi = hand_over(client, setup)
+    db.execute(
+        text(
+            "INSERT INTO resource_alias (resource_id, source, alias, alias_key) "
+            "VALUES (:r, 'project_plan', 'Budi Santoso', :k)"
+        ),
+        {"r": budi, "k": alias_key("project_plan", "Budi Santoso")},
+    )
+    rows = [dict(r) for r in setup["rows"]]
+    rows[0]["pic"] = "Budi Santoso"
+    run_etl(db, setup, rows)
+    assert active(db) == [budi]
+
+
+def test_assignment_closed_by_etl_can_be_reopened_by_etl(db, setup):
+    run_etl(db, setup)
+    started = [dict(r) for r in setup["rows"]]
+    started[0]["actual_start"] = "05/11/2026"
+    run_etl(db, setup, started)
+    run_etl(db, setup, setup["rows"])  # tanggal dikosongkan lagi di Project Plan
+    assert active(db) == [setup["sari"]]
+    again = run_etl(db, setup)
+    assert dict(again.inserted) == {} and dict(again.updated) == {} and dict(again.released) == {}
+
+
+def dependency_pairs(db) -> set[tuple[str, str]]:
+    db.expire_all()
+    return {(d.task_id, d.depends_on_task_id) for d in db.scalars(select(TaskDependency))}
+
+
+def test_reversed_dependency_replaces_the_old_one(db, setup):
+    run_etl(db, setup)
+    rows = [dict(r) for r in setup["rows"]]
+    rows[0]["depends_on"], rows[1]["depends_on"] = "", "TSK-0001"
+    report = run_etl(db, setup, rows)
+    assert dependency_pairs(db) == {("TSK-0002", "TSK-0001")}
+    assert report.deleted["task_dependencies"] == 1
+    audit = db.scalar(select(AuditLog).where(AuditLog.action == "delete"))
+    assert (audit.entity, audit.source) == ("task_dependencies", "etl")
+    assert (audit.before["task_id"], audit.before["depends_on_task_id"]) == ("TSK-0001", "TSK-0002")
+    again = run_etl(db, setup)
+    assert dict(again.inserted) == {} and dict(again.deleted) == {}
+
+
+def test_dependency_not_made_by_etl_is_kept(db, setup):
+    rows = [dict(r, depends_on="") for r in setup["rows"]]
+    run_etl(db, setup, rows)
+    db.add(TaskDependency(dependency_id="DEP-901", task_id="TSK-0002",
+                          depends_on_task_id="TSK-0001", dependency_type="soft",
+                          propagation_factor=0.3))  # fmt: skip
+    db.commit()
+    run_etl(db, setup, rows)
+    assert dependency_pairs(db) == {("TSK-0002", "TSK-0001")}
+
+
+def test_dependency_of_task_missing_from_batch_is_kept(db, setup):
+    run_etl(db, setup)
+    run_etl(db, setup, [dict(setup["rows"][1])])  # TSK-0001 tidak ada di batch baru
+    assert dependency_pairs(db) == {("TSK-0001", "TSK-0002")}
