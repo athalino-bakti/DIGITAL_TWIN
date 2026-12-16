@@ -1,11 +1,12 @@
 """task_story_point dan pelacakan perubahan kompleksitas
 
-Jira: DIG-239 (story DIG-235). Story point disimpan di tabel internal J&C, D-05 tidak berubah.
+Jira: DIG-239 (story DIG-235). Dirantai setelah 0034 milik tWinner (PR #72).
+Story point disimpan di tabel internal J&C, D-05 tidak berubah.
 Kompleksitas yang diubah dari backlog dicatat di `task_manual_change` supaya impor berikutnya
 (ETL DIG-134) tidak menimpanya tanpa konfirmasi.
 
-Revision ID: 0028
-Revises: 0027
+Revision ID: 0035
+Revises: 0034
 """
 
 from typing import Sequence, Union
@@ -13,8 +14,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0028"
-down_revision: Union[str, Sequence[str], None] = "0027"
+revision: str = "0035"
+down_revision: Union[str, Sequence[str], None] = "0034"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
