@@ -58,7 +58,7 @@ Cara memeriksa:
 | Anggota tim hanya melihat task dan beban miliknya | `GET /data/tasks` dan `/data/tasks/{id}` tanpa `workload:read_all` atau `master_data:write` hanya berisi task yang pernah atau sedang ditugaskan ke anggota yang tertaut ke akun; task orang lain dijawab 404. Akun yang belum ditautkan tidak melihat task apa pun. "Task saya" dan heatmap mengikuti aturan yang sama. | `tests/test_data_privacy.py` |
 | Alamat surel commit tidak pernah ditampilkan | `app/core/privacy.py`: alias `teamgit` dikirim tersamar (`s***@puti.ac.id`) di semua respons `/data/resource-aliases`; identitas belum terpetakan diberi `alias_ref` (HMAC, tidak bisa dibalik) dan dipetakan lewat `alias_ref`, sehingga email asli tidak pernah sampai ke browser. Isi `before`, `after`, `note`, dan `entity_id` di `/data/audit-log` juga disamarkan. Nilai asli tetap tersimpan untuk pencocokan identitas. | `tests/test_data_privacy.py` |
 
-Aturan untuk endpoint baru: data yang memuat email author commit (mis. staging commit di DIG-27) wajib melewati `mask_email` atau `mask_emails_deep` sebelum dikirim, dan pemetaan identitasnya memakai `alias_ref`.
+Aturan untuk endpoint baru: data yang memuat email author commit (`staging_commit`, DIG-27) wajib melewati `mask_email` atau `mask_emails_deep` sebelum dikirim, dan pemetaan identitasnya memakai `alias_ref`.
 
 ## Tindak lanjut
 

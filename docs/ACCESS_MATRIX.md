@@ -27,6 +27,7 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/data/event-log` | `event_log:export` | – | ✓ | – | ✓ | – |
 | GET | `/data/event-log.xes` | `event_log:export` | – | ✓ | – | ✓ | – |
 | POST | `/data/event-log/rebuild` | `import:run` | – | – | – | ✓ | – |
+| GET | `/data/final-sources.zip` | `data_quality:read` + `workload:read_all` | – | ✓ | – | – | – |
 | GET | `/data/holidays` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | POST | `/data/holidays` | `master_data:write` | – | – | – | ✓ | – |
 | PATCH | `/data/holidays/{holiday_date}` | `master_data:write` | – | – | – | ✓ | – |
@@ -34,6 +35,7 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/data/import-jobs` | `data_quality:read` | – | ✓ | – | ✓ | – |
 | GET | `/data/import-jobs/{job_id}` | `data_quality:read` | – | ✓ | – | ✓ | – |
 | POST | `/data/imports/project-plan` | `import:run` | – | – | – | ✓ | – |
+| POST | `/data/imports/teamgit` | `import:run` | – | – | – | ✓ | – |
 | GET | `/data/my-tasks` | `workload:read_own` | ✓ | ✓ | ✓ | – | – |
 | POST | `/data/my-tasks/{task_id}/events` | `change_event:write_own` | – | – | ✓ | – | – |
 | POST | `/data/my-tasks/{task_id}/events/{event_id}/resolve` | `change_event:write_own` | – | – | ✓ | – | – |

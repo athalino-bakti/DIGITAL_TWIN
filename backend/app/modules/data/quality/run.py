@@ -6,6 +6,7 @@ Dari folder backend:
     python -m app.modules.data.quality.run --workbook <berkas.xlsx> --out <folder>
     python -m app.modules.data.quality.run --database --trello --currentness --as-of 2026-11-06
     python -m app.modules.data.quality.run --trello --job-id 42
+    python -m app.modules.data.quality.run --teamgit
 
 Mencetak ringkasan per aturan, skor completeness, dan currentness. `--out` menulis
 temuan.csv, ringkasan.csv, baris_ditolak.csv, kelengkapan.csv, dan currentness.csv.
@@ -20,7 +21,7 @@ from dataclasses import asdict, fields
 from datetime import date
 from pathlib import Path
 
-from app.modules.data.quality import currentness, rules, staging
+from app.modules.data.quality import commits, currentness, rules, staging
 from app.modules.data.quality.engine import RULES, Finding, Report, RuleSummary
 from app.modules.data.quality.sources import read_csv_folder, read_database, read_workbook
 
@@ -108,15 +109,15 @@ def main(argv: list[str] | None = None) -> int:
     target.add_argument("--workbook", type=Path, help="workbook dengan sheet per tabel")
     target.add_argument("--database", action="store_true", help="tabel final sources di DB")
     parser.add_argument("--trello", action="store_true", help="periksa staging Trello di DB")
+    parser.add_argument("--teamgit", action="store_true", help="periksa staging commit di DB")
     parser.add_argument("--currentness", action="store_true", help="currentness dari import_job")
     parser.add_argument("--as-of", type=date.fromisoformat, default=date.today())
     parser.add_argument("--source", help="nama sumber pada temuan (bawaan: jenis sasaran)")
     parser.add_argument("--out", type=Path, help="folder keluaran CSV")
     parser.add_argument("--job-id", type=int, help="simpan hasil untuk import_job ini (DIG-145)")
     args = parser.parse_args(argv)
-    if not (
-        args.final_sources or args.workbook or args.database or args.trello or args.currentness
-    ):
+    staged = args.database or args.trello or args.teamgit or args.currentness
+    if not (args.final_sources or args.workbook or staged):
         parser.error("pilih minimal satu sasaran")
 
     reports = []
@@ -128,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         reports.append(
             rules.validate_final_sources(tables, args.source or "final_sources_workbook")
         )
-    if args.database or args.trello or args.currentness:
+    if staged:
         from app.db.session import SessionLocal
 
         with SessionLocal() as db:
@@ -136,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
                 reports.append(rules.validate_final_sources(read_database(db), "final_sources_db"))
             if args.trello:
                 reports.append(staging.validate_trello(staging.read_trello_cards(db)))
+            if args.teamgit:
+                reports.append(commits.validate_commits(db, commits.staged_rows(db)))
             if args.currentness:
                 reports.append(currentness.currentness_report(db, args.as_of))
 
