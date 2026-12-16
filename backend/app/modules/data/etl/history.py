@@ -75,7 +75,8 @@ def apply_history(candidates: Candidates, history: Mapping[str, History]) -> Can
             continue
         values = dict(row.values)
         values["actual_start"] = values.get("actual_start") or found.actual_start
-        values["actual_finish"] = values.get("actual_finish") or found.actual_finish
+        if values.get("status") == TaskStatus.DONE:  # status akhir bisa dari Project Plan
+            values["actual_finish"] = values.get("actual_finish") or found.actual_finish
         values["qa_reject_count"] = str(found.qa_reject_count)
         rows.append(replace(row, values=values))
     return Candidates(

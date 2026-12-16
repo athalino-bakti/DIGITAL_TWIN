@@ -89,7 +89,7 @@ def task_row(task_id, **values):
 def test_apply_fills_only_empty_plan_dates_and_sets_reject_count():
     candidates = Candidates()
     candidates.tables["tasks"] = [
-        task_row("TSK-0001", actual_start="2026-11-01"),  # Project Plan sudah mengisi
+        task_row("TSK-0001", actual_start="2026-11-01", status="done"),  # tanggal mulai dari plan
         task_row("TSK-0002"),  # tanpa kartu Trello
     ]
     applied = apply_history(candidates, {"TSK-0001": History("2026-11-03", "2026-11-09", 2)})
@@ -101,3 +101,12 @@ def test_apply_fills_only_empty_plan_dates_and_sets_reject_count():
     )
     assert (second["actual_start"], second["qa_reject_count"]) == ("", "0")
     assert candidates.tables["tasks"][0].values["actual_finish"] == ""  # masukan tidak diubah
+
+
+def test_trello_finish_is_ignored_when_final_status_is_not_done():
+    """Review PR #61 (9 Des): kartu sudah Done, tetapi Project Plan yang lebih baru Dikerjakan."""
+    candidates = Candidates()
+    candidates.tables["tasks"] = [task_row("TSK-0001", status="in_progress")]
+    applied = apply_history(candidates, {"TSK-0001": History("2026-11-03", "2026-11-09", 0)})
+    values = applied.tables["tasks"][0].values
+    assert (values["actual_start"], values["actual_finish"]) == ("2026-11-03", "")
