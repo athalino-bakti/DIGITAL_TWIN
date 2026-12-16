@@ -126,3 +126,13 @@ def test_trello_history_replaces_plan_pic_only_for_tasks_with_history():
     by_task = [(r.values["task_id"], r.values["resource_id"]) for r in merged.tables["assignments"]]
     assert by_task == [("TSK-0002", "RES-003"), ("TSK-0001", "RES-001"), ("TSK-0001", "RES-002")]
     assert merged.tables["tasks"] == candidates().tables["tasks"]
+
+
+def test_member_removed_and_added_again_on_start_day_stays_assigned():
+    """Review PR #61 (9 Des): satu masa penugasan, bukan dua baris dengan ID yang sama."""
+    rows, _ = derive_assignments(
+        [event(ADD, SARI, 2, hour=2), event(REMOVE, SARI, 2, hour=3), event(ADD, SARI, 2, hour=4)],
+        INDEX,
+        ROLES,
+    )
+    assert values(rows["TSK-0001"]) == [("RES-001", "2026-11-02", "", "false")]

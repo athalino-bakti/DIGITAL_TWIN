@@ -56,7 +56,20 @@ def stints_per_task(events: Iterable[MemberEvent]) -> dict[str, list[Stint]]:
             continue
         key = (task_id, event.member_id)
         if event.action_type == ADD and key not in open_:
-            stint = Stint(event.member_id, event.member_name, event.at, to_wib_date(event.at))
+            day = to_wib_date(event.at)
+            same_day = next(
+                (
+                    s
+                    for s in stints[task_id]
+                    if s.member_id == event.member_id and s.assigned == day
+                ),
+                None,
+            )
+            if same_day:  # dilepas lalu ditambah lagi di hari mulainya: masa yang sama dibuka lagi
+                same_day.released = None
+                open_[key] = same_day
+                continue
+            stint = Stint(event.member_id, event.member_name, event.at, day)
             open_[key] = stint
             stints[task_id].append(stint)
         elif event.action_type == REMOVE and key in open_:
