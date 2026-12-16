@@ -41,12 +41,11 @@ export function SimulationResultPage() {
   }
 
   return <div className="sr-page">
-    <div className="sr-heading">
+    <div className="sr-heading sr-page-heading">
       <div>
-        <p className="sr-muted">SIMULASI / HASIL SIMULASI</p>
         <h1>Hasil Simulasi</h1>
         {run && <><h2>{run.scenario.name}</h2>
-          <p className="sr-muted">{run.data_source === 'synthetic' ? 'Data Sintetis' : 'Data PuTI'} · Snapshot #{run.snapshot_id} · {run.start_date} – {run.end_date} · {run.saved ? 'Tersimpan' : 'Sementara'} · {run.duration_ms} ms · {run.replication ? `Monte Carlo (${run.replication.runs} replikasi, seed ${run.replication.seed})` : 'Single Simulation'}</p></>}
+          <p className="sr-muted">{run.data_source === 'synthetic' ? 'Data Sintetis' : 'Data aktual'} · Snapshot #{run.snapshot_id} · {run.start_date} – {run.end_date} · {run.saved ? 'Tersimpan' : 'Sementara'} · {run.duration_ms} ms · {run.replication ? `Monte Carlo (${run.replication.runs} replikasi, seed ${run.replication.seed})` : 'Single Simulation'}</p></>}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Button variant="outline" onClick={() => backToSetup()}>Edit Skenario</Button>

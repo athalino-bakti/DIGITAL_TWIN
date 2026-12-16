@@ -70,7 +70,7 @@ export function LoginPage() {
       <main className="auth-card" aria-labelledby="login-title">
         <div className="auth-brand">
           <span className="brand-mark"><Icon name="folder-open-dot" /></span>
-          <span className="brand-text"><strong>Digital Twin PuTI</strong><small>Simulasi proyek</small></span>
+          <span className="brand-text"><strong>Digital Twin</strong><small>Simulasi proyek</small></span>
         </div>
         <h1 id="login-title">Masuk</h1>
         <p className="auth-subtitle">Gunakan akun yang dibuatkan admin tim.</p>

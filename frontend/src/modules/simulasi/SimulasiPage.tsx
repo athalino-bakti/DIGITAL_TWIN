@@ -5,13 +5,26 @@ import type { Baseline, Scenario, ScenarioSummary, SituationInfo, } from './type
 import { ApiError } from '../../shared/api/client';
 import { Button, ConfirmDialog } from '../../shared/ui';
 import { ScenarioForm, type Draft } from './ScenarioForm';
-import { createInitialParameters, serializeParameters, SITUATION_ORDER, upgradeParameters, } from './situations';
+import { createInitialParameters, serializeParameters, SITUATION_ORDER, upgradeParameters, getFieldLabel, getValueLabel, } from './situations';
 import { mapParameterErrors, mapApiErrors, type FieldErrors, } from './validation';
 import './simulasi.css';
 import { withOriginalTaskEstimate } from './baselineOptions';
 import { SimulationRunDialog } from './SimulationRunDialog';
 import { getRunPreview, runSimulation, getSimulationResult, } from './simulationApi';
-import type { RunPreview, SimulationRunRequest, } from './simulationTypes';
+import type { RunPreview, SimulationRunRequest, SimulationResult, } from './simulationTypes';
+import { SimulationResultView, SimulationMetrics } from './SimulationResultView';
+function formatRunValue(value: unknown, baseline: Baseline | null, fieldKey?: string): string {
+    if (Array.isArray(value)) return value.length ? value.map(item => formatRunValue(item, baseline)).join(', ') : '—';
+    if (value && typeof value === 'object') return Object.entries(value).map(([key, item]) => `${getFieldLabel(key)}: ${formatRunValue(item, baseline, key)}`).join(' · ');
+    if (fieldKey === 'initial_capacity' && typeof value === 'number') return `${new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 }).format(value)}`;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const date = new Date(`${value}T00:00:00Z`);
+        if (!Number.isNaN(date.getTime())) return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date);
+    }
+    if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+    if (typeof value === 'string') return baseline?.resources.find(item => item.resource_id === value)?.resource_name ?? baseline?.roles.find(item => item.role_id === value)?.role_name ?? baseline?.projects.find(item => item.project_id === value)?.project_name ?? baseline?.tasks.find(item => item.task_id === value)?.task_name ?? getValueLabel(value);
+    return value == null ? '—' : String(value);
+}
 function errorMessage(error: unknown): string {
     return error instanceof Error
         ? error.message
@@ -24,7 +37,7 @@ function toDraft(scenario: Scenario): Draft {
     };
 }
 function sourceLabel(source: string): string {
-    return source === 'synthetic' ? 'Sintetis' : 'PuTI';
+    return source === 'synthetic' ? 'Sintetis' : 'Aktual';
 }
 /** "Snapshot #3 (per 2026-12-01)"; snapshot lama tanpa as_of hanya nomornya. */
 function snapshotLabel(snapshotId: number, asOf: string | null | undefined): string {
@@ -33,8 +46,31 @@ function snapshotLabel(snapshotId: number, asOf: string | null | undefined): str
 export function SimulasiPage() {
     const navigate = useNavigate();
     const location = useLocation();
-    const returnState = location.state as { scenarioId?: number; draft?: Draft; rerun?: boolean } | null;
+    const returnState = location.state as { scenarioId?: number; draft?: Draft; rerun?: boolean; result?: SimulationResult } | null;
     const { scenarioId } = useParams();
+    const resultMode = /\/result\/?$/.test(location.pathname);
+    const [workloadRequest, setWorkloadRequest] = useState(0);
+    const [workspaceRun, setWorkspaceRun] = useState<SimulationResult | null>(null);
+    const [workspaceError, setWorkspaceError] = useState('');
+    const [expanded, setExpanded] = useState(false);
+    const [editing, setEditing] = useState(true);
+    const [resultChanged, setResultChanged] = useState(false);
+    useEffect(() => {
+        setWorkspaceRun(null);
+        setWorkspaceError('');
+        setResultChanged(false);
+        setEditing(true);
+        setExpanded(false);
+        if (!scenarioId) { setExpanded(false); return; }
+        const controller = new AbortController();
+        const id = Number(scenarioId);
+        const initial = returnState?.result;
+        if (initial?.scenario.scenario_id === id) { setWorkspaceRun(initial); setEditing(false); }
+        else getSimulationResult(id, controller.signal).then(r => {
+            if (!controller.signal.aborted) { setWorkspaceRun(r); setEditing(false); }
+        }).catch(e => { if (!controller.signal.aborted) setWorkspaceError(e instanceof ApiError && e.status === 404 ? '' : errorMessage(e)); });
+        return () => controller.abort();
+    }, [resultMode, scenarioId, returnState]);
     const [confirmation, setConfirmation] = useState<null | {
         kind: 'delete';
     } | {
@@ -172,15 +208,15 @@ export function SimulasiPage() {
                     return;
                 syncScenario(scenario);
                 setScenarioBaseline(snapshot);
-                setErrors(mapParameterErrors(scenario.parameter_errors));
-                if (returnState?.scenarioId === id) {
+                setErrors(scenario.status === 'draft' ? {} : mapParameterErrors(scenario.parameter_errors));
+                if (returnState?.scenarioId === id || returnState?.result?.scenario.scenario_id === id) {
                     if (returnState.draft) {
                         setDraft(structuredClone(returnState.draft));
                         setDirty(true);
                         setErrors({});
                     }
                     setRerunRequested(Boolean(returnState.rerun));
-                    navigate(location.pathname, { replace: true, state: null });
+                    if (!resultMode) navigate(location.pathname, { replace: true, state: null });
                 }
             }
             catch (err) {
@@ -192,7 +228,7 @@ export function SimulasiPage() {
             }
         })();
         return () => controller.abort();
-    }, [scenarioId, loading, loadError, busy, baseline, selected?.scenario_id, navigate, location.pathname, returnState]);
+    }, [scenarioId, loading, loadError, busy, baseline, selected?.scenario_id, navigate, location.pathname, returnState, resultMode]);
     useEffect(() => {
         if (!dirty)
             return;
@@ -260,6 +296,7 @@ export function SimulasiPage() {
         confirmLeave(() => navigate(`/simulasi/${id}`));
     }
     function handleDraftChange(next: Draft) {
+        setResultChanged(true);
         setDraft(next);
         setDirty(true);
         setErrors({});
@@ -276,6 +313,7 @@ export function SimulasiPage() {
         }
         await act('save', async () => {
             setErrors({});
+            setResultChanged(true);
             const updated = await updateScenario(selected.scenario_id, {
                 name: draft.name.trim(),
                 parameters: serializeParameters(draft.parameters),
@@ -434,6 +472,7 @@ export function SimulasiPage() {
         </div>
       </section>);
     }
+    const analysisMode = !!workspaceRun && !editing && !showSituations && workspaceRun.scenario.scenario_id === Number(scenarioId);
     return (<div className="sim-page">
       {displayedBaseline ? (<div className="sim-context">
           <span className="badge badge-accent">
@@ -459,47 +498,31 @@ export function SimulasiPage() {
       {error && (<div className="notice notice-danger" role="alert">
           {error}
         </div>)}
-      <div className="sim-layout">
-        <aside className="module-panel sim-list" aria-label="Daftar skenario">
+      {workspaceRun && <SimulationMetrics run={workspaceRun} onWorkload={()=>setWorkloadRequest(v=>v+1)}/>}
+      <div className={`sim-layout sim-workspace sim-dashboard ${analysisMode ? 'sim-analysis' : ''} ${analysisMode && expanded ? 'sim-analysis-wide' : ''}`}>
+        {!analysisMode && <aside className="module-panel sim-list" aria-label="Daftar skenario">
           <div className="panel-heading">
-            <h2>Skenario</h2>
+            <h2>Konfigurasi skenario</h2>
             <Button variant="outline" size="sm" disabled={!baseline || busy !== null} onClick={startNew}>
               + Baru
             </Button>
           </div>
+          <div className="sim-dashboard-picker">
           <div className="sim-list-search">
             <input type="search" placeholder="Cari skenario..." aria-label="Cari skenario" value={search} onChange={(e) => setSearch(e.target.value)}/>
           </div>
-          <ul>
-            {showSituations && (<li>
-                <button type="button" className="sim-list-item active" disabled={busy !== null} onClick={startNew}>
-                  <strong>Skenario baru</strong>
-                  <small>Pilih situasi keputusan</small>
-                </button>
-              </li>)}
-            {filteredScenarios.map((scenario) => (<li key={scenario.scenario_id}>
-                <button type="button" disabled={busy !== null} className={`sim-list-item ${selected?.scenario_id === scenario.scenario_id
-                ? 'active'
-                : ''}`} onClick={() => void handleSelect(scenario.scenario_id)}>
-                  <strong>{scenario.name}</strong>
-                  <small>
-                    {situations.find((item) => item.situation === scenario.situation)?.label ?? scenario.situation}
-                  </small>
-                  <span className={`sim-status sim-status-${scenario.status}`}>
-                    {scenario.status === 'saved'
-                ? 'Tersimpan'
-                : 'Draft'}
-                  </span>
-                </button>
-              </li>))}
-            {filteredScenarios.length === 0 && (<li className="sim-list-empty">
-                {search
-                ? 'Skenario tidak ditemukan.'
-                : 'Belum ada skenario tersimpan.'}
-              </li>)}
-          </ul>
-        </aside>
-        {showSituations ? (<section className="module-panel" aria-label="Pilih situasi keputusan">
+          <div className="sim-picker">
+            <label className="field">
+              <span>Pilih skenario</span>
+              <select value={showSituations ? '' : String(selected?.scenario_id ?? '')} disabled={busy !== null} onChange={e => e.target.value ? handleSelect(Number(e.target.value)) : startNew()}>
+                <option value="">Skenario baru</option>
+                {scenarios.filter(item => item.scenario_id === selected?.scenario_id || filteredScenarios.includes(item)).map(item => <option key={item.scenario_id} value={item.scenario_id}>{item.name} · {item.status === 'saved' ? 'Tersimpan' : 'Draft'}</option>)}
+              </select>
+            </label>
+          </div>
+          </div>
+        </aside>}
+        {!analysisMode && (showSituations ? (<section className="module-panel" aria-label="Pilih situasi keputusan">
             <div className="panel-heading">
               <div>
                 <h2>Buat Skenario Baru</h2>
@@ -508,14 +531,17 @@ export function SimulasiPage() {
                 </p>
               </div>
             </div>
-            <div className="sim-situation-grid">
-              {orderedSituations.map((situation, index) => (<button type="button" className="sim-situation-card" key={situation.situation} disabled={!baseline || busy !== null} onClick={() => void handleCreate(situation)}>
-                  <span className="sim-situation-number">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <strong>{situation.label}</strong>
-                  <small>{situation.description}</small>
-                </button>))}
+            <div className="sim-picker">
+              <label className="field">
+                <span>Situasi keputusan</span>
+                <select value="" disabled={!baseline || busy !== null} onChange={e => {
+                    const situation = orderedSituations.find(item => item.situation === e.target.value);
+                    if (situation) void handleCreate(situation);
+                }}>
+                  <option value="" disabled>Pilih situasi...</option>
+                  {orderedSituations.map(item => <option key={item.situation} value={item.situation}>{item.label}</option>)}
+                </select>
+              </label>
             </div>
             {busy === 'create' && (<p className="sim-editor-subtitle" role="status">
                 Membuat draft skenario...
@@ -557,12 +583,12 @@ export function SimulasiPage() {
                   <Button type="button" variant="outline" disabled={busy !== null} loading={busy === 'duplicate'} onClick={() => void handleDuplicate()}>
                     Duplikat
                   </Button>
-                  <Button type="button" variant="danger" disabled={busy !== null} loading={busy === 'delete'} onClick={() => setConfirmation({ kind: 'delete' })}>
+                  <Button type="button" variant="danger" className="sim-delete-outline" disabled={busy !== null} loading={busy === 'delete'} onClick={() => setConfirmation({ kind: 'delete' })}>
                     Hapus
                   </Button>
                 </div>
                 <div className="sim-actions-primary">
-                  <Button type="button" variant="ghost" disabled={busy !== null} loading={busy === 'result'} onClick={() => void handleViewLastResult()}>
+                  <Button type="button" variant="ghost" disabled={busy !== null || !workspaceRun} loading={busy === 'result'} onClick={() => void handleViewLastResult()}>
                     Lihat Hasil Terakhir
                   </Button>
                   <Button type="submit" variant="outline" disabled={busy !== null} loading={busy === 'save'}>
@@ -578,7 +604,17 @@ export function SimulasiPage() {
             <div className="empty-state">
               <p>Memuat konfigurasi skenario...</p>
             </div>
-          </section>)}
+          </section>))}
+        {analysisMode && workspaceRun && !expanded && <aside className="module-panel sim-run-summary"><div className="panel-heading"><h2>Skenario aktif</h2></div><div className="sim-run-summary-body"><strong>{workspaceRun.scenario.name}</strong><span className="sr-muted">{situations.find(item => item.situation === workspaceRun.scenario.situation)?.label ?? workspaceRun.scenario.situation}</span><dl>{Object.entries(workspaceRun.parameters).filter(([,value]) => value !== null && value !== undefined).map(([key,value]) => <div key={key}><dt>{getFieldLabel(key)}</dt><dd>{formatRunValue(value, scenarioBaseline?.snapshot_id === workspaceRun.snapshot_id ? scenarioBaseline : null, key)}</dd></div>)}</dl><Button variant="outline" disabled={busy !== null} onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button><Button variant="ghost" disabled={busy !== null} onClick={startNew}>+ Skenario baru</Button></div></aside>}
+        {(workspaceRun || workspaceError) && <section className="sim-workspace-result" aria-label="Hasil simulasi">
+          <div className="sr-heading"><h2>Hasil Simulasi</h2>{workspaceRun && <Button variant="outline" size="sm" onClick={() => { if (editing) { setEditing(false); setExpanded(false); } else setExpanded(v => !v); }}>{editing ? 'Lihat hasil' : expanded ? 'Tampilkan ringkasan' : 'Perluas hasil'}</Button>}</div>
+          {workspaceError ? <p role="alert">{workspaceError}</p> : !workspaceRun ? <div className="sim-result-empty" role="status"><strong>Belum ada hasil simulasi</strong><p>Konfigurasikan skenario dan jalankan simulasi untuk melihat dampaknya.</p></div> : <>
+            <div className="sim-result-context">{(!analysisMode || expanded) && <h3>{workspaceRun.scenario.name}</h3>}{analysisMode && expanded && <div className="sim-result-actions"><Button variant="outline" onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" size="sm" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button></div>}</div>
+            <p className="sr-muted">Snapshot #{workspaceRun.snapshot_id} · {workspaceRun.start_date} – {workspaceRun.end_date} · {workspaceRun.saved ? 'Tersimpan' : 'Sementara (tidak tersimpan)'} · {workspaceRun.duration_ms} ms · {workspaceRun.replication ? `Monte Carlo (${workspaceRun.replication.runs} replikasi, seed ${workspaceRun.replication.seed})` : 'Single Simulation'}</p>
+            {(workspaceRun.is_stale || resultChanged || (dirty && workspaceRun.saved)) && <p role="status" className="notice notice-warning">Konfigurasi mungkin berbeda dari hasil ini. Jalankan ulang untuk memperbarui hasil.</p>}
+            <SimulationResultView run={workspaceRun} workspace workloadRequest={workloadRequest} />
+          </>}
+        </section>}
       </div>
       <SimulationRunDialog open={runDialogOpen} preview={runPreview} scenarioName={draft?.name || selected?.name || ''} dirty={dirty} loading={previewLoading} running={busy === 'run'} error={runError} onClose={() => { if (busy !== 'run')
         setRunDialogOpen(false); }} onRun={(input) => void handleRunSimulation(input)}/>

@@ -15,6 +15,7 @@ import {
 } from './evaluationApi';
 import type { ScenarioComparison } from './evaluationTypes';
 import { KpiComparisonTable } from './KpiComparisonTable';
+import { MemberRliComparison } from './MemberRliComparison';
 import { ScenarioRanking } from './ScenarioRanking';
 import './evaluasi.css';
 
@@ -34,7 +35,7 @@ const sourceLabel = (s?: string) =>
   s === 'synthetic'
     ? 'Data sintetis'
     : s === 'puti'
-      ? 'Data PuTI'
+      ? 'Data aktual'
       : s ?? '—';
 
 const dateLabel = (s?: string) =>
@@ -57,7 +58,9 @@ export function EvaluasiPage() {
   const [error, setError] = useState('');
   const [result, setResult] =
     useState<ScenarioComparison | null>(null);
+  const [comparedRuns, setComparedRuns] = useState<SimulationResult[]>([]);
   const [revision, setRevision] = useState(0);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -218,6 +221,8 @@ export function EvaluasiPage() {
         run_ids: ids,
       });
 
+      if (response.evaluations.length !== ids.length || response.evaluations.some(e => e.run_id === null || !ids.includes(e.run_id))) throw new Error('Hasil evaluasi tidak sesuai dengan simulasi terpilih.');
+      setComparedRuns(runs);
       setResult(response);
     } catch (e) {
       setError(message(e));
@@ -251,7 +256,9 @@ export function EvaluasiPage() {
   });
 
   return (
-    <div className="eval-page">
+    <div className={`eval-page${!result ? ' eval-selection' : expanded ? ' eval-expanded' : ''}`}>
+      <div className="eval-controls" hidden={expanded && !!result}>
+      {!result ? <>
       {/* Scenario selector */}
       <section className="module-panel eval-panel">
         <div className="eval-heading">
@@ -360,10 +367,9 @@ export function EvaluasiPage() {
             })}
           </div>
         )}
-      </section>
 
       {/* Selected scenarios */}
-      <section className="module-panel eval-panel">
+      <div className="eval-selection-summary">
         <div className="eval-heading">
           <h2>Skenario terpilih ({selected.length}/5)</h2>
 
@@ -421,16 +427,21 @@ export function EvaluasiPage() {
           </p>
         )}
 
+
+      </div>
+      <div className="eval-action-panel">
+        <span className="eval-action-count">{selected.length}/5 skenario dipilih</span>
         <button
           className="button eval-compare"
           disabled={loading || running || !selected.length}
-          onClick={() => void compare()}
+          onClick={() => { setExpanded(false); void compare(); }}
         >
           {running
             ? 'Menghitung evaluasi...'
             : 'Bandingkan skenario'}
         </button>
 
+      </div>
         {error && (
           <p role="alert" className="eval-error">
             {error}
@@ -438,14 +449,36 @@ export function EvaluasiPage() {
         )}
       </section>
 
+      </> : (
+        <section className="module-panel eval-panel">
+          <h2>Skenario dibandingkan</h2>
+          <p>{chosen.length} skenario · Snapshot #{anchor?.snapshot_id}</p>
+          <div className="eval-baseline">{sourceLabel(anchor?.data_source)} · Mulai {dateLabel(anchor?.latest_run?.start_date)}</div>
+          {chosen.map(e => (
+            <div className="eval-option eval-summary-option" key={e.scenario.scenario_id}>
+              <span><strong>{e.scenario.name}</strong><small>{label(e.scenario.situation)} · {e.preview?.latest_run?.replication ? 'Monte Carlo' : 'Deterministik'}</small></span>
+            </div>
+          ))}
+        </section>
+      )}
+      </div>
+
       {/* Evaluation result */}
-      {result && (
+      {result ? (
         <section
           className="module-panel eval-panel eval-result"
           aria-live="polite"
         >
           <div className="eval-result-header">
-            <h2>Hasil Evaluasi</h2>
+            <div className="eval-heading eval-result-title">
+              <h2>Hasil Evaluasi</h2>
+              <div className="eval-result-actions">
+              <button className="button button-ghost" onClick={() => { setResult(null); setExpanded(false); }}>Edit pilihan</button>
+              <button className="button button-ghost" onClick={() => setExpanded(v => !v)}>
+                {expanded ? 'Tampilkan ringkasan' : 'Perluas hasil'}
+              </button>
+              </div>
+            </div>
 
             <div className="eval-result-meta">
               <span>{result.evaluations.length} skenario</span>
@@ -498,8 +531,9 @@ export function EvaluasiPage() {
 
           <ScenarioRanking result={result} />
           <KpiComparisonTable result={result} />
+          <MemberRliComparison runs={comparedRuns} result={result}/>
         </section>
-      )}
+      ) : null}
     </div>
   );
 }

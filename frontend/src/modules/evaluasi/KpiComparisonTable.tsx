@@ -21,7 +21,7 @@ const statusLabels: Record<KpiPoint['status'], string> = { better: 'Membaik', sa
 export function KpiComparisonTable({ result }: { result: ScenarioComparison }) {
   const evaluations = result.evaluations;
   const definitions = new Map<string, KpiEvaluationItem>();
-  evaluations.forEach(e => e.kpis.forEach(k => definitions.set(k.key, k)));
+  evaluations.forEach(e => e.kpis.forEach(k => { if(k.key !== 'resource_load_index') definitions.set(k.key, k); }));
   const known = new Set(groups.flatMap(g => g.keys));
   const sections = [...groups, { label: 'Indikator lainnya', keys: [...definitions.keys()].filter(k => !known.has(k)) }];
   return <div className="eval-kpi">
@@ -47,7 +47,7 @@ export function KpiComparisonTable({ result }: { result: ScenarioComparison }) {
         })}</tbody>
       </table>
     </div>
-    <p className="eval-kpi-note">Tanpa Monte Carlo, On-Time Launch Probability menunjukkan hasil tepat waktu (100%) atau tidak (0%), bukan estimasi probabilitas dari replikasi. Status tetap mengikuti toleransi dan arah KPI dari backend.</p>
+    <p className="eval-kpi-note">Tanpa Monte Carlo, On-Time Launch Probability menunjukkan hasil tepat waktu (100%) atau tidak (0%), bukan estimasi probabilitas dari replikasi. Status tetap mengikuti toleransi dan arah KPI dari backend. Ranking backend masih menggunakan RLI agregat; rincian RLI anggota ditampilkan terpisah.</p>
   </div>;
 }
 function KpiRow({ group, definition, items, common }: { group?: string; definition: KpiEvaluationItem; items: (KpiEvaluationItem | undefined)[]; common: boolean }) {

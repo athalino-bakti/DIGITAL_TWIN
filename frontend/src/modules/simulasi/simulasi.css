@@ -46,7 +46,7 @@
 /* Connected scenario workspace */
 .sim-layout {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   gap: 0;
   align-items: stretch;
   overflow: hidden;
@@ -63,13 +63,13 @@
 }
 
 /* Scenario navigation */
-.sim-list {
+.sim-layout > .sim-list {
   border-right: 1px solid var(--color-border);
   background: var(--color-bg);
 }
 
 .sim-list .panel-heading {
-  padding: 18px 16px;
+  padding: 16px;
 }
 
 .sim-list ul {
@@ -129,7 +129,7 @@
 
 /* Scenario editor header */
 .sim-layout > section .panel-heading {
-  padding: 20px 24px;
+  padding: 16px 20px;
 }
 
 .sim-editor-heading {
@@ -350,7 +350,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sim-list {
+  .sim-layout > .sim-list {
     border-right: 0;
     border-bottom: 1px solid var(--color-border);
   }
@@ -443,18 +443,19 @@
 .sim-situation-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 20px;
+  gap: 10px;
+  padding: 16px;
 }
 
 .sim-situation-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 18px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 12px;
   min-width: 0;
-  min-height: 150px;
+  min-height: 100px;
   text-align: left;
   background: #fff;
   border: 1px solid #e5e7eb;
@@ -485,8 +486,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
   background: #fcedef;
   color: #c8102e;
@@ -501,6 +502,7 @@
 }
 
 .sim-situation-card small {
+  grid-column: 2;
   color: #536170;
   font-size: 12px;
   line-height: 1.6;
@@ -550,3 +552,117 @@
   color: #c8102e;
   font-size: 13px;
 }
+/* Compact scenario workspace; page scroll remains available. */
+.sim-editor { gap: 16px; padding: 20px; }
+.sim-actions { flex-wrap: wrap; padding-top: 16px; }
+.sim-list-item.active { background: var(--color-primary-light); }
+.sim-list-item.active strong { color: var(--color-primary); }
+@media (min-width: 1101px) {
+  .sim-layout { overflow: visible; }
+  .sim-layout > .sim-list {
+    position: sticky;
+    top: calc(var(--topbar-height) + 12px);
+    align-self: start;
+    max-height: calc(100dvh - var(--topbar-height) - 24px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px 0 0 10px;
+  }
+  .sim-list > .panel-heading, .sim-list-search { flex: none; }
+  .sim-list > ul { min-height: 0; overflow-y: auto; }
+  .sim-layout > section.module-panel { border-left: 1px solid var(--color-border); border-radius: 0 10px 10px 0; }
+  .sim-layout > .sim-list { border-right: 0; }
+}
+@media (max-width: 1100px) {
+  .sim-list > ul { max-height: 240px; overflow-y: auto; }
+}
+
+/* Result workspace: keep existing editor and scenario navigation together. */
+.sim-layout.sim-workspace { grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); align-items: start; gap: 12px; border: 0; background: transparent; }
+.sim-workspace > .sim-list { grid-column: 1; grid-row: 1; position: static; max-height: 220px; overflow: auto; border: 1px solid var(--color-border); border-radius: 10px; }
+.sim-workspace > section.module-panel { grid-column: 1; grid-row: 2; border: 1px solid var(--color-border); border-radius: 10px; }
+.sim-workspace > .sim-workspace-result { grid-column: 2; grid-row: 1 / span 2; min-width: 0; display: grid; gap: 12px; align-content: start; }
+.sim-workspace .sim-editor { padding: 14px; }
+.sim-workspace .sim-form .form-grid { grid-template-columns: minmax(0, 1fr); }
+.sim-workspace .sim-actions, .sim-workspace .sim-actions-primary, .sim-workspace .sim-actions-secondary { flex-wrap: wrap; gap: 8px; }
+.sim-workspace .sr-metrics { grid-template-columns: repeat(auto-fit,minmax(105px,1fr)); gap: 8px; }
+.sim-workspace .sr-metrics .sr-block { padding: 12px; }
+.sim-workspace .sr-metrics strong { font-size: 24px; margin-top: 4px; }
+.sim-workspace .sr-result { gap: 12px; }
+.sim-workspace .sr-result > [hidden] { display: none; }
+.sim-workspace .sr-block { padding: 14px; }
+.sim-workspace .sr-gantt-table td:first-child { min-width: 180px; max-width: 260px; }
+.sim-workspace.sim-workspace-expanded { grid-template-columns: minmax(0,1fr); }
+.sim-workspace-expanded > .sim-list, .sim-workspace-expanded > section.module-panel { display: none; }
+.sim-workspace-expanded > .sim-workspace-result { grid-column: 1; grid-row: 1; }
+@media(max-width: 1000px) {
+  .sim-layout.sim-workspace { grid-template-columns: minmax(0,1fr); }
+  .sim-workspace > .sim-workspace-result { grid-column: 1; grid-row: 3; }
+  .sim-workspace-expanded > .sim-workspace-result { grid-row: 1; }
+}
+
+/* Compact merged workspace: selector rather than cards in narrow column. */
+.sim-workspace > .sim-list { max-height: none; overflow: visible; background: var(--color-surface); }
+.sim-picker { padding: 12px 16px 16px; min-width: 0; }
+.sim-picker select { width: 100%; min-width: 0; }
+.sim-workspace .form-grid { grid-template-columns: minmax(0, 1fr); }
+.sim-workspace > .sim-workspace-result { align-self: start; }
+.sim-workspace-result > .sr-heading { margin: 0; }
+.sim-result-empty { display: grid; place-content: center; text-align: center; min-height: 280px; padding: 24px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.sim-result-empty p { margin: 8px 0 0; }
+.sim-result-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.sim-result-context h3 { margin: 0; }
+
+/* Full-width simulation dashboard: configuration above visualizations. */
+.sim-layout.sim-workspace.sim-dashboard { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.sim-dashboard > .sim-list, .sim-dashboard > section.module-panel { width: 100%; box-sizing: border-box; }
+.sim-dashboard > .sim-list { border-radius: 12px 12px 0 0; border-bottom: 0; }
+.sim-dashboard > section.module-panel { margin-top: -12px; border-radius: 0 0 12px 12px; }
+.sim-dashboard-picker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: end; padding: 12px 20px 16px; }
+.sim-dashboard-picker .sim-list-search, .sim-dashboard-picker .sim-picker { padding: 0; }
+.sim-dashboard .sim-editor { padding: 20px; }
+.sim-dashboard .sim-form .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sim-dashboard .sim-form .field, .sim-dashboard .sim-form .sim-subform { min-width: 0; }
+.sim-dashboard > .sim-workspace-result { width: 100%; align-self: stretch; }
+.sim-dashboard .sim-result-empty { min-height: 100px; padding: 20px; }
+.sim-dashboard .sr-gantt-table td:first-child { max-width: 320px; }
+@media (min-width: 1250px) {
+  .sim-dashboard .sim-form > .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .sim-dashboard-picker, .sim-dashboard .sim-form .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Adaptive analysis: read-only run parameters beside results, never the editor. */
+.sim-layout.sim-dashboard.sim-analysis { display: grid; grid-template-columns: minmax(230px, 280px) minmax(0, 1fr); align-items: start; gap: 16px; }
+.sim-analysis > .sim-workspace-result { grid-column: 2; grid-row: 1; width: auto; }
+.sim-run-summary { min-width: 0; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.sim-run-summary-body { display: grid; gap: 12px; padding: 16px; overflow-wrap: anywhere; }
+.sim-run-summary-body dl { display: grid; gap: 10px; margin: 0; }
+.sim-run-summary-body dt { font-size: 12px; color: var(--color-text-muted, #7b8490); }
+.sim-run-summary-body dd { margin: 3px 0 0; font-size: 13px; }
+.sim-layout.sim-dashboard.sim-analysis-wide { grid-template-columns: minmax(0, 1fr); }
+.sim-analysis-wide > .sim-workspace-result { grid-column: 1; }
+@media (max-width: 1100px) {
+  .sim-layout.sim-dashboard.sim-analysis { grid-template-columns: minmax(0, 1fr); }
+  .sim-analysis > .sim-workspace-result { grid-column: 1; grid-row: auto; }
+}
+
+/* Compact adaptive workspace */
+.sim-page { gap: 14px; }
+.sim-dashboard .sim-editor { padding: 16px; gap: 12px; }
+.sim-dashboard-picker { padding: 10px 16px 12px; gap: 12px; }
+.sim-layout > .sim-run-summary { border: 1px solid var(--color-border); border-radius: var(--radius-card); }
+.sim-run-summary-body { padding: 14px; gap: 10px; }
+.sim-run-summary-body dl { gap: 8px; }
+.sim-actions .sim-delete-outline { --button-bg: transparent; --button-color: var(--color-danger); --button-border: var(--color-danger); --button-hover: #fcedef; }
+.sim-dashboard .sim-form > .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sim-analysis:not(.sim-analysis-wide) .sim-result-context:empty { display: none; }
+@media (min-width: 1101px) {
+  .sim-analysis > .sim-run-summary { position: sticky; top: calc(var(--topbar-height) + 12px); max-height: calc(100dvh - var(--topbar-height) - 24px); overflow: auto; }
+}
+@media (max-width: 760px) {
+  .sim-dashboard .sim-form > .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.sim-result-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }

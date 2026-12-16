@@ -9,8 +9,8 @@
 
 .dt-card--none { padding: 0; }
 .dt-card--sm { padding: 16px; }
-.dt-card--md { padding: 24px; }
-.dt-card--lg { padding: 32px; }
+.dt-card--md { padding: 16px; }
+.dt-card--lg { padding: 24px; }
 
 .dt-card__header {
   display: flex;

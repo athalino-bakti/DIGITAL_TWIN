@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 import type {
   Baseline,
@@ -72,7 +72,7 @@ export function ScenarioForm({
     <fieldset className="sim-form-fields" disabled={disabled}>
       <div className="sim-form">
         <div className="form-grid">
-          <label className="field field-wide">
+          <label className="field">
             <span>Nama skenario *</span>
             <input
               value={draft.name}
@@ -93,7 +93,6 @@ export function ScenarioForm({
             value={situation.label}
             status="Terkunci"
             hint={situation.description}
-            wide
           />
 
           {fields.map(
@@ -455,6 +454,7 @@ function ParameterField(props: FieldProps) {
   } = props;
 
   const inputId = useId();
+  const [taskScope, setTaskScope] = useState<{ project: string; feature: string } | null>(null);
   const schema = resolveSchema(props.schema, rootSchema);
   const label = getFieldLabel(fieldKey, path, situation.situation);
   const messages = getFieldErrors(errors, path);
@@ -678,6 +678,55 @@ function ParameterField(props: FieldProps) {
 
         <ErrorMessages messages={messages} />
       </fieldset>
+    );
+  }
+
+  // Scope existing task choices without changing the scenario payload.
+  if ((fieldKey === 'task_id' || fieldKey === 'blocking_task_id') && options !== null) {
+    const eligible = new Set(options.map(option => option.value));
+    const tasks = baseline.tasks.filter(task => eligible.has(task.task_id));
+    const selected = baseline.tasks.find(task => task.task_id === textValue);
+    const project = selected?.project_id ?? taskScope?.project ?? '';
+    const feature = selected?.feature_name ?? taskScope?.feature ?? '';
+    const projects = baseline.projects.filter(item => tasks.some(task => task.project_id === item.project_id));
+    const features = [...new Set(tasks.filter(task => task.project_id === project).map(task => task.feature_name))];
+    const choices = options.filter(option => tasks.some(task => task.task_id === option.value && task.project_id === project && task.feature_name === feature));
+    return (
+      <div className="field-wide form-grid">
+        <label className="field">
+          <span>Proyek</span>
+          <select value={project} onChange={e => {
+            setTaskScope({ project: e.target.value, feature: '' });
+            onChange(required ? '' : null);
+          }}>
+            <option value="">Pilih proyek</option>
+            {projects.map(item => <option key={item.project_id} value={item.project_id}>{item.project_name}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          <span>Feature</span>
+          <select value={feature} disabled={!project} onChange={e => {
+            setTaskScope({ project, feature: e.target.value });
+            onChange(required ? '' : null);
+          }}>
+            <option value="">Pilih feature</option>
+            {features.filter(Boolean).map(item => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="field field-wide" htmlFor={inputId}>
+          <span>{label}{required ? ' *' : ''}</span>
+          <select id={inputId} value={textValue} disabled={!feature && !textValue} aria-invalid={invalid} onChange={e => {
+            setTaskScope({ project, feature });
+            onChange(e.target.value || (required ? '' : null));
+          }}>
+            <option value="">Pilih {label.toLowerCase()}</option>
+            {textValue && !choices.some(option => option.value === textValue) && <option value={textValue}>{textValue} (pilihan sebelumnya)</option>}
+            {choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          <FieldHint text={hint} />
+          <ErrorMessages messages={messages} />
+        </label>
+      </div>
     );
   }
 

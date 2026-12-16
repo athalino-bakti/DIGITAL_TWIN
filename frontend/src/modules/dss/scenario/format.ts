@@ -34,7 +34,7 @@ export function formatSituation(value: string): string {
 
 export function formatSource(value: string): string {
   return value === 'puti'
-    ? 'Data PuTI'
+    ? 'Data aktual'
     : value === 'synthetic'
       ? 'Data sintetis'
       : value;
@@ -60,8 +60,8 @@ export function formatScore(value?: number | null): string {
   if (value == null) return '—';
 
   return new Intl.NumberFormat('id-ID', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
   }).format(value);
 }
 

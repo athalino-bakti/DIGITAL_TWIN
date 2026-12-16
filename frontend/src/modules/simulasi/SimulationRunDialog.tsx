@@ -154,7 +154,7 @@ export function SimulationRunDialog({
                 <span className="badge badge-accent">
                   {preview.data_source === 'synthetic'
                     ? 'Data Sintetis'
-                    : 'Data PuTI'}
+                    : 'Data aktual'}
                 </span>
 
                 <span className="badge">
