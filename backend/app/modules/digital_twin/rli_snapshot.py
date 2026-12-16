@@ -4,6 +4,10 @@ Formula RLI hanya ada di Python (`rli.py`, DIG-187). Snapshot menyimpan hasil he
 sama dengan endpoint DIG-188, sehingga tWinner dan tab Beban Resource membaca angka yang sama.
 Setiap refresh mengganti seluruh isi snapshot.
 
+Refresh berjalan otomatis di akhir ETL yang memuat batch (`etl.load.run`, DIG-194), dalam
+transaksi yang sama. CLI di bawah tetap ada untuk refresh manual, misalnya dengan as-of lain
+atau setelah data diubah lewat form di antara dua ETL.
+
 Dari folder backend:
     python -m app.modules.digital_twin.rli_snapshot              # as-of hari ini
     python -m app.modules.digital_twin.rli_snapshot --as-of 2026-11-06
