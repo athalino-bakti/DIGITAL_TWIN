@@ -17,6 +17,7 @@ UNINDEXED_FK_ALLOWED = {
     ("event_log", "resource_id"),
     ("resource_alias", "mapped_by_user_id"),
     ("role_permission", "permission_code"),
+    ("staging_commit", "import_job_id"),
     ("staging_trello_action", "import_job_id"),
     ("task_manual_change", "changed_by"),
     ("user_app_role", "role_code"),
