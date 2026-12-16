@@ -666,3 +666,27 @@
 }
 
 .sim-result-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+
+
+/* Scenario entry: isolated from the configuration and result workspace. */
+.sim-dashboard > section.sim-entry { margin-top: 0; border-radius: var(--radius-card); }
+.sim-entry-body { display: grid; gap: 16px; padding: 16px; }
+.sim-entry-body h3 { margin: 0 0 4px; }
+.sim-entry-switch { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--color-bg, #f7f8fa); border: 1px solid var(--color-border); border-radius: 8px; width: fit-content; max-width: 100%; }
+.sim-entry-switch button { border: 1px solid transparent; background: transparent; color: inherit; font: inherit; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+.sim-entry-switch button[aria-pressed="true"] { background: var(--color-surface); color: #c8102e; border-color: var(--color-border); font-weight: 600; }
+.sim-entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sim-entry-card { display: flex; align-items: center; gap: 12px; min-width: 0; text-align: left; padding: 14px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: inherit; font: inherit; cursor: pointer; }
+.sim-entry-card:hover:not(:disabled) { border-color: #c8102e; background: #fffafb; }
+.sim-entry-card:focus-visible, .sim-entry-switch button:focus-visible { outline: 2px solid #c8102e; outline-offset: 2px; }
+.sim-entry-card:disabled, .sim-entry-switch button:disabled { opacity: .6; cursor: not-allowed; }
+.sim-entry-number { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: #fcedef; color: #c8102e; font-weight: 600; }
+.sim-entry-copy { display: grid; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sim-entry-copy > span { font-size: 12px; color: var(--color-text-muted, #7b8490); line-height: 1.5; }
+.sim-entry-arrow { color: #c8102e; font-size: 22px; }
+@media (max-width: 760px) { .sim-entry-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Configuration is a standalone step after scenario selection. */
+.sim-dashboard > section.sim-config-panel { margin-top: 0; border-radius: var(--radius-card); }
+.sim-config-back { padding: 8px 16px; border-bottom: 1px solid var(--color-border, #e5e7eb); }
+.sim-config-back .button { max-width: 100%; white-space: normal; }

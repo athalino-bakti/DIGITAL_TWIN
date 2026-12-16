@@ -100,6 +100,7 @@ export function SimulasiPage() {
     const dirty = draftDirty || draft !== rawDraft;
     const [showSituations, setShowSituations] = useState(true);
     const [search, setSearch] = useState('');
+    const [entryMode, setEntryMode] = useState<'new' | 'saved'>('new');
     const [reloadKey, setReloadKey] = useState(0);
     useEffect(() => {
         const controller = new AbortController();
@@ -500,53 +501,36 @@ export function SimulasiPage() {
         </div>)}
       {workspaceRun && <SimulationMetrics run={workspaceRun} onWorkload={()=>setWorkloadRequest(v=>v+1)}/>}
       <div className={`sim-layout sim-workspace sim-dashboard ${analysisMode ? 'sim-analysis' : ''} ${analysisMode && expanded ? 'sim-analysis-wide' : ''}`}>
-        {!analysisMode && <aside className="module-panel sim-list" aria-label="Daftar skenario">
-          <div className="panel-heading">
-            <h2>Konfigurasi skenario</h2>
-            <Button variant="outline" size="sm" disabled={!baseline || busy !== null} onClick={startNew}>
-              + Baru
-            </Button>
-          </div>
-          <div className="sim-dashboard-picker">
-          <div className="sim-list-search">
-            <input type="search" placeholder="Cari skenario..." aria-label="Cari skenario" value={search} onChange={(e) => setSearch(e.target.value)}/>
-          </div>
-          <div className="sim-picker">
-            <label className="field">
-              <span>Pilih skenario</span>
-              <select value={showSituations ? '' : String(selected?.scenario_id ?? '')} disabled={busy !== null} onChange={e => e.target.value ? handleSelect(Number(e.target.value)) : startNew()}>
-                <option value="">Skenario baru</option>
-                {scenarios.filter(item => item.scenario_id === selected?.scenario_id || filteredScenarios.includes(item)).map(item => <option key={item.scenario_id} value={item.scenario_id}>{item.name} · {item.status === 'saved' ? 'Tersimpan' : 'Draft'}</option>)}
-              </select>
-            </label>
-          </div>
-          </div>
-        </aside>}
-        {!analysisMode && (showSituations ? (<section className="module-panel" aria-label="Pilih situasi keputusan">
-            <div className="panel-heading">
-              <div>
-                <h2>Buat Skenario Baru</h2>
-                <p className="sim-editor-subtitle">
-                  Pilih situasi keputusan yang ingin disimulasikan.
-                </p>
+        {!analysisMode && (showSituations ? (<section className="module-panel sim-entry" aria-label="Konfigurasi skenario">
+            <div className="panel-heading"><h2>Konfigurasi skenario</h2></div>
+            <div className="sim-entry-body">
+              <div className="sim-entry-switch" role="group" aria-label="Mode konfigurasi">
+                <button type="button" aria-pressed={entryMode === 'new'} disabled={busy !== null} onClick={() => setEntryMode('new')}>Buat skenario baru</button>
+                <button type="button" aria-pressed={entryMode === 'saved'} disabled={busy !== null} onClick={() => setEntryMode('saved')}>Skenario tersimpan ({scenarios.length})</button>
               </div>
+              {entryMode === 'new' ? <>
+                <div><h3>Pilih situasi keputusan</h3><p className="sim-editor-subtitle">Pilih situasi yang ingin disimulasikan pada rencana proyek.</p></div>
+                <div className="sim-entry-grid">
+                  {orderedSituations.map((item, index) => <button type="button" className="sim-entry-card" key={item.situation} disabled={!baseline || busy !== null} onClick={() => void handleCreate(item)}>
+                    <span className="sim-entry-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                    <span className="sim-entry-copy"><strong>{item.label}</strong><span>{item.description}</span></span>
+                    <span aria-hidden="true" className="sim-entry-arrow">›</span>
+                  </button>)}
+                </div>
+                {busy === 'create' && <p role="status">Membuat draft skenario...</p>}
+              </> : <>
+                <label className="field"><span>Cari skenario</span><input type="search" placeholder="Cari nama atau situasi..." value={search} onChange={e => setSearch(e.target.value)} /></label>
+                <div className="sim-entry-grid">
+                  {filteredScenarios.map(item => <button type="button" className="sim-entry-card" key={item.scenario_id} disabled={busy !== null} onClick={() => handleSelect(item.scenario_id)}>
+                    <span className="sim-entry-copy"><strong>{item.name}</strong><span>{situations.find(s => s.situation === item.situation)?.label ?? item.situation} · Snapshot #{item.snapshot_id}</span></span>
+                    <span className={`sim-status sim-status-${item.status}`}>{item.status === 'saved' ? 'Tersimpan' : 'Draft'}</span>
+                  </button>)}
+                </div>
+                {!filteredScenarios.length && <p className="sim-editor-subtitle" role="status">{scenarios.length ? 'Tidak ada skenario yang cocok.' : 'Belum ada skenario. Buat skenario baru untuk memulai.'}</p>}
+              </>}
             </div>
-            <div className="sim-picker">
-              <label className="field">
-                <span>Situasi keputusan</span>
-                <select value="" disabled={!baseline || busy !== null} onChange={e => {
-                    const situation = orderedSituations.find(item => item.situation === e.target.value);
-                    if (situation) void handleCreate(situation);
-                }}>
-                  <option value="" disabled>Pilih situasi...</option>
-                  {orderedSituations.map(item => <option key={item.situation} value={item.situation}>{item.label}</option>)}
-                </select>
-              </label>
-            </div>
-            {busy === 'create' && (<p className="sim-editor-subtitle" role="status">
-                Membuat draft skenario...
-              </p>)}
-          </section>) : selected && draft && activeSituation && scenarioBaseline ? (<section className="module-panel" aria-label="Scenario setup">
+          </section>) : selected && draft && activeSituation && scenarioBaseline ? (<section className="module-panel sim-config-panel" aria-label="Konfigurasi skenario">
+            <div className="sim-config-back"><Button variant="ghost" size="sm" disabled={busy !== null} onClick={startNew}>← Kembali ke pemilihan skenario</Button></div>
             <div className="panel-heading sim-editor-heading">
               <div className="sim-editor-heading-content">
                 <h2>
@@ -556,6 +540,7 @@ export function SimulasiPage() {
                   {activeSituation.label}
                   {dirty && ' · Perubahan belum disimpan'}
                 </p>
+                <p className="sim-editor-subtitle">{activeSituation.description}</p>
               </div>
               <span className={`sim-status sim-status-${dirty ? 'draft' : selected.status}`}>
                 {!dirty && selected.status === 'saved'
@@ -605,7 +590,7 @@ export function SimulasiPage() {
               <p>Memuat konfigurasi skenario...</p>
             </div>
           </section>))}
-        {analysisMode && workspaceRun && !expanded && <aside className="module-panel sim-run-summary"><div className="panel-heading"><h2>Skenario aktif</h2></div><div className="sim-run-summary-body"><strong>{workspaceRun.scenario.name}</strong><span className="sr-muted">{situations.find(item => item.situation === workspaceRun.scenario.situation)?.label ?? workspaceRun.scenario.situation}</span><dl>{Object.entries(workspaceRun.parameters).filter(([,value]) => value !== null && value !== undefined).map(([key,value]) => <div key={key}><dt>{getFieldLabel(key)}</dt><dd>{formatRunValue(value, scenarioBaseline?.snapshot_id === workspaceRun.snapshot_id ? scenarioBaseline : null, key)}</dd></div>)}</dl><Button variant="outline" disabled={busy !== null} onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button><Button variant="ghost" disabled={busy !== null} onClick={startNew}>+ Skenario baru</Button></div></aside>}
+        {analysisMode && workspaceRun && !expanded && <aside className="module-panel sim-run-summary"><div className="panel-heading"><h2>Skenario aktif</h2></div><div className="sim-run-summary-body"><strong>{workspaceRun.scenario.name}</strong><span className="sr-muted">{situations.find(item => item.situation === workspaceRun.scenario.situation)?.label ?? workspaceRun.scenario.situation}</span><dl>{Object.entries(workspaceRun.parameters).filter(([,value]) => value !== null && value !== undefined).map(([key,value]) => <div key={key}><dt>{getFieldLabel(key)}</dt><dd>{formatRunValue(value, scenarioBaseline?.snapshot_id === workspaceRun.snapshot_id ? scenarioBaseline : null, key)}</dd></div>)}</dl><Button variant="outline" disabled={busy !== null} onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button><Button variant="ghost" disabled={busy !== null} onClick={startNew}>Ganti skenario</Button></div></aside>}
         {(workspaceRun || workspaceError) && <section className="sim-workspace-result" aria-label="Hasil simulasi">
           <div className="sr-heading"><h2>Hasil Simulasi</h2>{workspaceRun && <Button variant="outline" size="sm" onClick={() => { if (editing) { setEditing(false); setExpanded(false); } else setExpanded(v => !v); }}>{editing ? 'Lihat hasil' : expanded ? 'Tampilkan ringkasan' : 'Perluas hasil'}</Button>}</div>
           {workspaceError ? <p role="alert">{workspaceError}</p> : !workspaceRun ? <div className="sim-result-empty" role="status"><strong>Belum ada hasil simulasi</strong><p>Konfigurasikan skenario dan jalankan simulasi untuk melihat dampaknya.</p></div> : <>

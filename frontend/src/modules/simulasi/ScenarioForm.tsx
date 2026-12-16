@@ -88,13 +88,6 @@ export function ScenarioForm({
             <ErrorMessages messages={errors.name ?? []} />
           </label>
 
-          <LockedField
-            label="Situasi keputusan"
-            value={situation.label}
-            status="Terkunci"
-            hint={situation.description}
-          />
-
           {fields.map(
             ([key, field]) => (
               <ParameterField
