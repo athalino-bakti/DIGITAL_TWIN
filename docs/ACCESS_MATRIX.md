@@ -24,9 +24,11 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | DELETE | `/data/change-events/{event_id}` | `change_event:write` | ✓ | ✓ | – | – | – |
 | GET | `/data/complexity-levels` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | PATCH | `/data/complexity-levels/{complexity_id}` | `master_data:write` | – | – | – | ✓ | – |
+| POST | `/data/etl/run` | `import:run` | – | – | – | ✓ | – |
 | GET | `/data/event-log` | `event_log:export` | – | ✓ | – | ✓ | – |
 | GET | `/data/event-log.xes` | `event_log:export` | – | ✓ | – | ✓ | – |
 | POST | `/data/event-log/rebuild` | `import:run` | – | – | – | ✓ | – |
+| GET | `/data/final-sources.zip` | `data_quality:read` + `workload:read_all` | – | ✓ | – | – | – |
 | GET | `/data/holidays` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | POST | `/data/holidays` | `master_data:write` | – | – | – | ✓ | – |
 | PATCH | `/data/holidays/{holiday_date}` | `master_data:write` | – | – | – | ✓ | – |
