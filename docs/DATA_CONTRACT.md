@@ -4,11 +4,11 @@ Dokumen ini menjadi kesepakatan tentang data yang dibagi bersama oleh aplikasi D
 
 | Item | Nilai |
 |---|---|
-| Versi | 1.1 |
-| Jira | DIG-12 (DIG-62, DIG-63), DIG-106 |
+| Versi | 1.2 |
+| Jira | DIG-12 (DIG-62, DIG-63), DIG-106, DIG-44 (DIG-191, DIG-192, DIG-193) |
 | Skema acuan | Sheet "Data Dictionary" pada berkas *Business Process DT untuk PuTI* |
 | Dataset baseline | Dataset dummy dari dosen pembimbing (`puti_datasets.xlsx`) |
-| Implementasi skema | `backend/app/modules/data/models.py` dan revisi Alembic `0001` sampai `0008` (DIG-15) dan `0017` (DIG-106) |
+| Implementasi skema | `backend/app/modules/data/models.py` dan revisi Alembic `0001` sampai `0008` (DIG-15) dan `0017` (DIG-106). Objek bagian 7.1 dan hak akses: `0027` (DIG-192) dan `0037` (DIG-191) |
 | Basis data | PostgreSQL bersama |
 
 ## 1. Ruang lingkup
@@ -47,9 +47,9 @@ J&C menjalankan ETL paling sedikit satu kali per minggu selama iterasi analisis,
 
 ## 4. Mekanisme akses
 
-1. Kedua aplikasi memakai satu basis data PostgreSQL. Tabel J&C berada di schema `public`. tWinner menyimpan skenario dan hasil simulasinya di schema `twinner` miliknya sendiri, dan J&C tidak menulis ke schema tersebut.
-2. Aplikasi tWinner terhubung dengan role basis data `twinner_reader`. Role ini hanya mendapat hak `SELECT` pada objek yang tercantum di bagian 3 dan bagian 7.1, tanpa hak `INSERT`, `UPDATE`, `DELETE`, maupun DDL.
-3. Aplikasi J&C memakai role `jc_app` untuk baca-tulis data. J&C mengubah struktur tabel hanya lewat migrasi Alembic di repository `DIGITAL_TWIN`, tanpa perintah SQL manual.
+1. Kedua aplikasi memakai satu basis data PostgreSQL. Tabel J&C berada di schema `public`. tWinner menyimpan skenario dan hasil simulasinya di schema `twinner` miliknya sendiri, dan fitur J&C tidak menulis ke schema tersebut. Sejak modul simulasi, evaluasi, dan DSS tWinner berjalan di backend yang sama, backend memakai role `jc_app` untuk baca-tulis data di kedua schema. Struktur schema `twinner` tetap hanya berubah lewat migrasi Alembic.
+2. Akses tWinner dari luar backend bersama, misalnya analisis atau aplikasi terpisah, memakai role basis data `twinner_reader` (migrasi `0037`, DIG-191). Role ini hanya mendapat hak `SELECT` pada objek yang tercantum di bagian 3 dan bagian 7.1, tanpa hak `INSERT`, `UPDATE`, `DELETE`, maupun DDL. Hak diberikan per objek, sehingga tabel bagian 7.2 dan tabel baru tetap tertutup sampai dicantumkan di dokumen ini.
+3. Aplikasi memakai role `jc_app` untuk baca-tulis data, tanpa hak membuat atau mengubah struktur tabel. J&C mengubah struktur tabel hanya lewat migrasi Alembic di repository `DIGITAL_TWIN`, tanpa perintah SQL manual.
 4. Sebagai cadangan, J&C menyediakan ekspor 11 berkas CSV final sources dengan nama dan urutan kolom sesuai Data Dictionary (DIG-193). Nilai di berkas ini mentah, sama dengan isi basis data dan format bagian 5, tanpa sanitasi formula spreadsheet. Teks yang diawali `=`, `+`, `-`, atau `@` tidak diberi awalan `'`. Berkas ditujukan untuk dibaca program; bila dibuka di Excel atau Sheets, impor sebagai teks, jangan dibuka langsung. Unduhan `GET /api/v1/data/final-sources.zip` hanya untuk pengguna yang memegang `data_quality:read` dan `workload:read_all` (System Analyst), karena berkas memuat beban kerja dan ketidakhadiran seluruh anggota.
 5. J&C membagikan kredensial koneksi di luar repository. Kredensial tidak ditulis di kode, berkas `.env.example`, maupun dokumen ini.
 
@@ -366,3 +366,4 @@ J&C menerima Data Dictionary apa adanya sebagai final sources bersama. Kebutuhan
 |---|---|
 | 1.0 | Versi awal. Persetujuan tWinner atas versi ini dicatat lewat konfirmasi WhatsApp di DIG-12. Isi: salinan Data Dictionary D-01 sampai D-11 sesuai migrasi `0001` sampai `0008`, dataset dosbim sebagai baseline, pemilik dan hak akses, frekuensi pembaruan, aturan format, tabel pendukung J&C, penyelesaian celah skema (`resource_skills`, `change_event_details`, `audit_log`) |
 | 1.1 | Aturan baru pada D-09: `ex_availability_no_overlap` (migrasi `0017`, DIG-106), sehingga ketidakhadiran satu anggota tidak bisa bertumpuk walaupun dua permintaan datang bersamaan. Kolom D-09 tidak berubah dan hak baca `twinner_reader` tetap. Persetujuan tWinner dicatat lewat konfirmasi WhatsApp di DIG-106. Pada `puti_datasets.xlsx`, 19 baris availability ditolak aturan ini dan 4.915 baris lainnya lolos. |
+| 1.2 | Bagian 7.1: View Resource Load Index menjadi view `resource_load_index` (migrasi `0027`, DIG-192) berisi snapshot RLI per anggota per minggu beserta `formula_version` dan `provisional`. Bagian 4 butir 4: ekspor 11 CSV final sources memakai nilai mentah dan hanya dapat diunduh System Analyst (DIG-193). Bagian 4 butir 1 sampai 3: role `twinner_reader` dibuat dengan hak `SELECT` per objek bagian 3 dan 7.1 (migrasi `0037`, DIG-191), dan `jc_app` mendapat baca-tulis data di schema `twinner` karena modul tWinner berjalan di backend yang sama. Kolom D-01 sampai D-11 tidak berubah. Persetujuan tWinner dicatat lewat konfirmasi WhatsApp di DIG-197. |
