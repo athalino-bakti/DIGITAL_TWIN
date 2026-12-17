@@ -23,17 +23,18 @@ from app.modules.data.task_schemas import TaskPlanningUpdate, TaskRead, TaskStat
 router = APIRouter(prefix="/data", tags=["Data"])
 
 # Daftar task dibaca semua peran yang melihat master data, tetapi Anggota Tim hanya melihat
-# task miliknya (DIG-94). Status task diperbarui pengelola master data; di PuTI peran ini
-# dipegang System Analyst sebagai peran kedua (DIG-36).
-TASK_STATUS_WRITE = [Depends(require_permission(Perm.MASTER_DATA_WRITE))]
+# task miliknya (DIG-94).
 # Pemegang salah satu izin ini melihat semua task; selainnya hanya task yang ditugaskan
 # kepadanya. Administrator Data tetap melihat semua karena mengelola master data dan impor.
 SEE_ALL_TASKS = {Perm.WORKLOAD_READ_ALL, Perm.MASTER_DATA_WRITE}
 
 Db = Annotated[Session, Depends(get_db)]
 Reader = Annotated[AppUser, Depends(require_permission(Perm.MASTER_DATA_READ))]
+# Status task diperbarui pengelola master data; di PuTI peran ini dipegang System Analyst
+# sebagai peran kedua (DIG-36). Penggunanya dicatat sebagai pengubah di task_manual_change.
+Writer = Annotated[AppUser, Depends(require_permission(Perm.MASTER_DATA_WRITE))]
 TaskIdPath = Annotated[str, Path(pattern=TASK_ID_PATTERN, examples=["TSK-0001"])]
-Planner = Annotated[AppUser, Depends(require_permission(Perm.MASTER_DATA_WRITE))]
+Planner = Writer  # kompleksitas dan story point memakai izin yang sama (DIG-239)
 NOT_FOUND = {status.HTTP_404_NOT_FOUND: {"description": "Task tidak ditemukan"}}
 
 
@@ -84,16 +85,17 @@ def get_task(db: Db, user: Reader, task_id: TaskIdPath) -> TaskRead:
 
 @router.patch(
     "/tasks/{task_id}/status",
-    dependencies=TASK_STATUS_WRITE,
     response_model=TaskRead,
     responses=NOT_FOUND,
     summary="Ubah status, tanggal aktual, atau DoD task",
 )
-def update_task_status(db: Db, task_id: TaskIdPath, payload: TaskStatusUpdate) -> TaskRead:
+def update_task_status(
+    db: Db, user: Writer, task_id: TaskIdPath, payload: TaskStatusUpdate
+) -> TaskRead:
     """Aturan dicek pada gabungan nilai lama dan baru: misalnya status done wajib punya
     actual_start dan actual_finish, dan selain done actual_finish harus kosong."""
     try:
-        return service.update_task_status(db, task_id, payload)
+        return service.update_task_status(db, task_id, payload, changed_by=user.user_id)
     except (service.TaskNotFoundError, DataValidationError) as exc:
         raise to_http(exc) from exc
 

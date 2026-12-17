@@ -178,7 +178,11 @@ def get_task(
     return to_read(*row)
 
 
-def update_task_status(db: Session, task_id: str, payload: TaskStatusUpdate) -> TaskRead:
+def update_task_status(
+    db: Session, task_id: str, payload: TaskStatusUpdate, changed_by: int | None = None
+) -> TaskRead:
+    """Ubah status, tanggal aktual, atau DoD. Kolom yang berubah dicatat di `task_manual_change`
+    (source `status_update`) supaya impor berikutnya tidak menimpanya tanpa konfirmasi."""
     task = db.get(Task, task_id)
     if task is None:
         raise TaskNotFoundError(task_id)
@@ -199,8 +203,10 @@ def update_task_status(db: Session, task_id: str, payload: TaskStatusUpdate) -> 
     errors = check_task_status_rules(current | changes)
     if errors:
         raise DataValidationError(errors)
+    before = snapshot(task)
     for field, value in changes.items():
         setattr(task, field, value)
+    record_task_changes(db, task, before, "status_update", changed_by=changed_by)
     commit(db)
     return get_task(db, task_id)
 
