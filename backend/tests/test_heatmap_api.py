@@ -227,10 +227,8 @@ def test_heatmap_needs_login(client):
 # --- DIG-237: asal angka satu sel ---------------------------------------------------------
 
 
-def detail(client, resource_id, week="2026-03-02", headers=None):
-    return client.get(
-        f"{URL}/{resource_id}/{week}", params={"as_of": "2026-03-04"}, headers=headers or {}
-    )
+def detail(client, resource_id, week="2026-03-02", headers=None, as_of="2026-03-04"):
+    return client.get(f"{URL}/{resource_id}/{week}", params={"as_of": as_of}, headers=headers or {})
 
 
 def test_cell_detail_adds_up_to_the_cell(client, team):
@@ -263,3 +261,35 @@ def test_cell_detail_of_another_member_is_hidden(client, db, team):
     assert detail(client, team["sari"], headers=headers).status_code == 200
     assert detail(client, team["budi"], headers=headers).status_code == 404
     assert detail(client, "RES-999").status_code == 404
+
+
+def test_mandays_do_not_shrink_as_an_open_task_gets_later(client, team):
+    """Review #71: jendela pembagi mandays adalah jendela rencana, bukan diperpanjang ke as_of."""
+    late = [detail(client, team["sari"], as_of=day).json() for day in ("2026-03-13", "2026-04-10")]
+    assert [body["mandays_total"] for body in late] == [5.56, 5.56]
+    after_plan = detail(client, team["sari"], "2026-03-16", as_of="2026-03-20").json()
+    assert [t["mandays"] for t in after_plan["tasks"]] == [0.0, 0.0]
+    assert after_plan["cell"]["project_load"] > 0  # sisa pengerjaan tetap beban RLI
+
+
+def test_task_held_twice_in_a_week_is_one_row(client, db, team):
+    db.execute(
+        update(Assignment)
+        .where(Assignment.assignment_id == "ASG-0002")
+        .values(released_date=date(2026, 3, 3))
+    )
+    db.add(
+        Assignment(
+            assignment_id="ASG-0006",
+            task_id="TSK-0002",
+            resource_id=team["sari"],
+            role_in_task="ROLE-BE",
+            assigned_date=date(2026, 3, 5),
+        )
+    )
+    db.commit()
+    body = detail(client, team["sari"]).json()
+    second = [t for t in body["tasks"] if t["task_id"] == "TSK-0002"]
+    assert [(t["active_days"], t["mandays"]) for t in second] == [(4, 2.22)]
+    total = sum(t["contribution"] for t in body["tasks"])
+    assert total == pytest.approx(body["cell"]["project_load"])

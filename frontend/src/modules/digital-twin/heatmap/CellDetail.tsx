@@ -64,7 +64,7 @@ export function CellDetail({ resourceId, weekStart }: { resourceId: string; week
         </div>
       )}
       <h4>Pembanding mandays</h4>
-      <p>{mandaysText(data)} Mandays membagi rata estimasi task ke hari kerja masa pengerjaannya. Angka ini hanya pembanding dan tidak mengubah RLI.</p>
+      <p>{mandaysText(data)} Mandays membagi rata estimasi task ke hari kerja rencananya, atau ke masa pengerjaan aktual bila task sudah selesai. Task yang lewat rencana tidak menambah mandays di minggu-minggu berikutnya; sisa pengerjaannya tetap terhitung sebagai beban RLI. Angka ini hanya pembanding dan tidak mengubah RLI.</p>
     </div>
   );
 }
