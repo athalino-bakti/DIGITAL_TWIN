@@ -49,6 +49,7 @@ class Load:
     weight: float
     periods: tuple[Period, ...]  # jendela aktif; beban dihitung pada irisan semuanya
     project_id: str | None = None
+    ref: str | None = None  # task_id atau item_id, untuk menelusuri asal angka (DIG-237)
 
 
 @dataclass
@@ -189,7 +190,7 @@ def task_load(assignment: Assignment, task: Task, load_weight: float, as_of: dat
         as_of,
     )
     held = (assignment.assigned_date, assignment.released_date or date.max)
-    return Load(load_weight, (held, window), task.project_id)
+    return Load(load_weight, (held, window), task.project_id, task.task_id)
 
 
 def item_load(item: WorkloadItem, as_of: date) -> Load | None:
@@ -199,7 +200,7 @@ def item_load(item: WorkloadItem, as_of: date) -> Load | None:
     if end < start:
         return None
     weight = item_weight(item.item_type, item.severity, item.is_hotfix)
-    return Load(weight, ((start, end),), item.related_project_id)
+    return Load(weight, ((start, end),), item.related_project_id, item.item_id)
 
 
 def is_overloaded(cell: Cell) -> bool:

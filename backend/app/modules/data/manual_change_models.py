@@ -1,9 +1,10 @@
 """Jejak perubahan task dari aplikasi (DIG-162, tabel internal J&C di DATA_CONTRACT 7.2).
 
 Satu baris = satu kolom task yang diubah lewat aplikasi, bukan lewat impor: ubah status
-(DIG-161), efek CR (DIG-150), atau blocker (DIG-153). Impor berikutnya (ETL DIG-134) membaca
-baris yang belum punya `resolution` supaya perubahan itu tidak tertimpa tanpa konfirmasi
-(AC DIG-36). Bukan kolom baru di D-05, jadi tidak mengubah kontrak dengan tWinner.
+(DIG-161), efek CR (DIG-150), blocker (DIG-153), atau kompleksitas di backlog (DIG-239).
+Impor berikutnya (ETL DIG-134) membaca baris yang belum punya `resolution` supaya
+perubahan itu tidak tertimpa tanpa konfirmasi (AC DIG-36). Bukan kolom baru di D-05,
+jadi tidak mengubah kontrak dengan tWinner.
 """
 
 from datetime import datetime
@@ -22,8 +23,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-TRACKED_FIELDS = ("status", "priority_rank", "actual_start", "actual_finish", "dod_fulfilled")
-SOURCES = ("status_update", "change_event", "blocker")
+TRACKED_FIELDS = (
+    "status",
+    "priority_rank",
+    "actual_start",
+    "actual_finish",
+    "dod_fulfilled",
+    "complexity_id",
+)
+SOURCES = ("status_update", "change_event", "blocker", "planning")
 RESOLUTIONS = ("kept", "import_taken", "caught_up")
 
 

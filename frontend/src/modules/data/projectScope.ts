@@ -8,7 +8,7 @@ export const PROJECT_PARAM = 'proyek';
  * Tab Data yang isinya bisa dipersempit ke satu proyek. Tab lain (anggota, peran, libur, dst.)
  * berlaku lintas proyek, jadi pilihan proyek tidak mengubah isinya.
  */
-export const PROJECT_SCOPED_VIEWS: ReadonlySet<string> = new Set(['task', 'perubahan', 'impor']);
+export const PROJECT_SCOPED_VIEWS: ReadonlySet<string> = new Set(['task', 'perubahan', 'impor', 'kompleksitas']);
 
 /** Tautan ke tab lain dengan tetap membawa proyek yang sedang dipilih. */
 export function withProject(path: string, projectId: string): string {

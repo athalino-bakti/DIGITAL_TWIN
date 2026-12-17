@@ -1,4 +1,5 @@
 import { apiGet } from '../../../shared/api/client';
+import type { AbsenceType } from '../../data/availability/api';
 
 /** Respons GET /digital-twin/workload-heatmap (DIG-188). Formula RLI masih provisional. */
 export type HeatmapWeek = {
@@ -70,3 +71,19 @@ export function getWorkloadHeatmap(params: HeatmapParams, signal?: AbortSignal) 
   const text = search.toString();
   return apiGet<WorkloadHeatmap>(`/digital-twin/workload-heatmap${text ? `?${text}` : ''}`, signal);
 }
+
+/** Respons GET /digital-twin/workload-heatmap/{resource_id}/{week_start} (DIG-237). */
+export type HeatmapCellDetail = {
+  resource_id: string;
+  resource_name: string;
+  capacity_reference: number;
+  working_days: number;
+  cell: HeatmapCell;
+  mandays_total: number;
+  tasks: { task_id: string; task_name: string; project_name: string; complexity_id: string; complexity_name: string; load_weight: number; estimated_days: number; active_days: number; contribution: number; mandays: number }[];
+  items: { item_id: string; item_type: string; severity: string | null; is_hotfix: boolean; weight: number; active_days: number; contribution: number }[];
+  absences: { absence_type: AbsenceType; date_start: string; date_end: string; working_days: number }[];
+  holidays: { holiday_date: string; holiday_name: string }[];
+};
+
+export const getHeatmapCellDetail = (resourceId: string, weekStart: string, signal?: AbortSignal) => apiGet<HeatmapCellDetail>(`/digital-twin/workload-heatmap/${resourceId}/${weekStart}`, signal);

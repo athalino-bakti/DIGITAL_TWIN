@@ -3,6 +3,8 @@ import { ApiError } from '../../../shared/api/client';
 import { useCan } from '../../../shared/auth/usePermission';
 import { PERM } from '../../../shared/auth/permissions';
 import { listComplexityLevels, updateComplexityLevel, type ComplexityInput, type ComplexityLevel } from './api';
+import { useProjectScope } from '../projectScope';
+import { MandaysTable } from './MandaysTable';
 
 type Field = keyof ComplexityInput;
 type Draft = Record<Field, string>;
@@ -35,6 +37,8 @@ function validate(draft: Draft): Errors {
 }
 
 export function ComplexityPanel() {
+  const [projectId] = useProjectScope();
+  const [version, setVersion] = useState(0);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const canWrite = useCan(PERM.masterDataWrite);
   const [editing, setEditing] = useState<string | null>(null);
@@ -76,6 +80,7 @@ export function ComplexityPanel() {
       });
       setEditing(null);
       setNotice(`${saved.complexity_name} (${saved.complexity_id}) tersimpan.`);
+      setVersion((current) => current + 1);
       refresh();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -89,12 +94,12 @@ export function ComplexityPanel() {
     }
   }
 
-  return (
+  return (<>
     <section className="module-panel" aria-labelledby="complexity-title">
       <div className="panel-heading">
         <div>
           <h2 id="complexity-title">Level kompleksitas</h2>
-          <p className="panel-subtitle">D-04 complexity_levels. Rentang hari dipakai untuk estimasi, bobot dipakai untuk Resource Load Index.</p>
+          <p className="panel-subtitle">D-04 complexity_levels. Rentang hari dipakai untuk estimasi, bobot dipakai untuk Resource Load Index. Berlaku untuk semua proyek.</p>
         </div>
       </div>
 
@@ -176,5 +181,6 @@ export function ComplexityPanel() {
         </div>
       )}
     </section>
-  );
+    <MandaysTable projectId={projectId} version={version} />
+  </>);
 }

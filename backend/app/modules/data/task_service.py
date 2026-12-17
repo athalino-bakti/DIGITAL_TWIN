@@ -23,15 +23,19 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.auth.models import AppUser
+from app.modules.data.audit import record_audit
 from app.modules.data.enums import TaskStatus
-from app.modules.data.models import Assignment, Project, Task
+from app.modules.data.manual_change import record_task_changes, snapshot
+from app.modules.data.models import Assignment, ComplexityLevel, Project, Task
 from app.modules.data.service import (
     DataValidationError,
     FieldError,
     NotFoundError,
     commit,
 )
-from app.modules.data.task_schemas import TaskRead, TaskStatusUpdate
+from app.modules.data.story_point_models import TaskStoryPoint
+from app.modules.data.task_schemas import TaskPlanningUpdate, TaskRead, TaskStatusUpdate
 
 
 class TaskNotFoundError(NotFoundError):
@@ -97,7 +101,7 @@ def check_task_status_rules(values: Mapping[str, Any]) -> list[FieldError]:
     return errors
 
 
-def to_read(task: Task, project_name: str) -> TaskRead:
+def to_read(task: Task, project_name: str, story_points: int | None) -> TaskRead:
     return TaskRead(
         task_id=task.task_id,
         project_id=task.project_id,
@@ -116,11 +120,16 @@ def to_read(task: Task, project_name: str) -> TaskRead:
         status=task.status,
         qa_reject_count=task.qa_reject_count,
         dod_fulfilled=task.dod_fulfilled,
+        story_points=story_points,
     )
 
 
 def _query():
-    return select(Task, Project.project_name).join(Project, Project.project_id == Task.project_id)
+    return (
+        select(Task, Project.project_name, TaskStoryPoint.story_points)
+        .join(Project, Project.project_id == Task.project_id)
+        .outerjoin(TaskStoryPoint, TaskStoryPoint.task_id == Task.task_id)
+    )
 
 
 def _only_assigned_to(query, resource_id: str | None):
@@ -153,7 +162,7 @@ def list_tasks(
         query = query.where(Task.status.in_(status))
     if required_role_id is not None:
         query = query.where(Task.required_role_id == required_role_id)
-    return [to_read(task, name) for task, name in db.execute(query)]
+    return [to_read(*row) for row in db.execute(query)]
 
 
 def get_task(
@@ -192,5 +201,59 @@ def update_task_status(db: Session, task_id: str, payload: TaskStatusUpdate) -> 
         raise DataValidationError(errors)
     for field, value in changes.items():
         setattr(task, field, value)
+    commit(db)
+    return get_task(db, task_id)
+
+
+def update_task_planning(
+    db: Session, task_id: str, payload: TaskPlanningUpdate, user: AppUser
+) -> TaskRead:
+    """Isi kompleksitas D-05 dan story point satu task (DIG-239).
+
+    Estimasi di luar rentang hari level tidak ditolak, karena estimasi berasal dari kesepakatan
+    tim di Project Plan; backlog hanya menandainya. Perubahan kompleksitas dicatat sebagai
+    perubahan manual supaya tidak tertimpa impor, dan keduanya masuk `audit_log`.
+    """
+    task = db.get(Task, task_id)
+    if task is None:
+        raise TaskNotFoundError(task_id)
+    changes = payload.model_dump(exclude_unset=True)
+    point = db.get(TaskStoryPoint, task_id)
+    old = {
+        "complexity_id": task.complexity_id,
+        "story_points": point.story_points if point else None,
+    }
+    if "complexity_id" in changes:
+        level = changes["complexity_id"]
+        if level is None:
+            raise DataValidationError(
+                [FieldError("complexity_id", "Kolom ini wajib diisi", "missing")]
+            )
+        if db.get(ComplexityLevel, level) is None:
+            raise DataValidationError(
+                [FieldError("complexity_id", f"Level {level} tidak terdaftar", "level_not_found")]
+            )
+        before = snapshot(task)
+        task.complexity_id = level
+        record_task_changes(db, task, before, "planning", changed_by=user.user_id)
+    if "story_points" in changes:
+        value = changes["story_points"]
+        if value is None:
+            if point is not None:
+                db.delete(point)
+        elif point is None:
+            db.add(TaskStoryPoint(task_id=task_id, story_points=value))
+        else:
+            point.story_points = value
+    record_audit(
+        db,
+        action="update",
+        entity="tasks",
+        entity_id=task_id,
+        source="form",
+        actor=user,
+        before=old,
+        after=old | changes,
+    )
     commit(db)
     return get_task(db, task_id)

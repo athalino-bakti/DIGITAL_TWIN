@@ -47,6 +47,8 @@ services:
       <<: *api-env
       # Hanya nginx di jaringan internal yang dipercaya mengirim X-Forwarded-For.
       FORWARDED_ALLOW_IPS: 172.30.0.0/24
+      # Opsional: ambil hari libur dari Google Calendar (DIG-236, docs/SECRETS.md).
+      GOOGLE_CALENDAR_API_KEY: ${GOOGLE_CALENDAR_API_KEY:-}
       # Batas waktu query dan transaksi menggantung untuk API saja; migrasi tidak dibatasi
       # (docs/DATABASE.md, DIG-210).
       DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-30000}
