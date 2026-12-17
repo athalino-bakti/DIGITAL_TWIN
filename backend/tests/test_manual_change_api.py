@@ -208,3 +208,42 @@ def test_changes_are_deleted_with_their_task(client, db, setup):
     db.execute(Task.__table__.delete().where(Task.task_id == "TSK-0001"))
     db.commit()
     assert changes(db, "TSK-0001") == []
+
+
+def test_status_form_is_recorded_and_held_against_import(client, db, setup):
+    """Ubah status dari form (DIG-161) dicatat, jadi impor berikutnya tidak menimpanya."""
+    start = TODAY.isoformat()
+    response = client.patch(
+        f"{DATA}/tasks/TSK-0001/status",
+        json={"status": "done", "actual_start": start, "actual_finish": start},
+    )
+    assert response.status_code == 200, response.text
+    rows = changes(db, "TSK-0001")
+    assert sorted((r.field, r.new_value, r.source) for r in rows) == [
+        ("actual_finish", start, "status_update"),
+        ("actual_start", start, "status_update"),
+        ("status", "done", "status_update"),
+    ]
+    assert all(r.changed_by is not None for r in rows)
+
+    task_row = db.get(Task, "TSK-0001")
+    current = {c: getattr(task_row, c) for c in ("status", "actual_start", "actual_finish")}
+    incoming = {
+        "status": "in_progress",
+        "actual_start": task_row.actual_start,
+        "actual_finish": None,
+    }
+    result = manual_change.merge_task_import(
+        current, incoming, manual_change.open_changes(db, ["TSK-0001"])["TSK-0001"]
+    )
+    # actual_start dari impor sudah sama dengan form: tercatat menyusul (caught_up), tetapi
+    # status dan actual_finish tetap ditahan sebagai satu kelompok.
+    assert result.updates == {}
+    assert sorted(c.field for c in result.conflicts) == ["actual_finish", "status"]
+    assert len(result.caught_up) == 1
+
+
+def test_status_form_without_change_records_nothing(client, db, setup):
+    response = client.patch(f"{DATA}/tasks/TSK-0001/status", json={"status": "in_progress"})
+    assert response.status_code == 200, response.text
+    assert changes(db, "TSK-0001") == []
