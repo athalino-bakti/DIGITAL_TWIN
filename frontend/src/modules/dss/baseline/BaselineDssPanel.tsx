@@ -118,7 +118,7 @@ function ReviewView({ review, onSelect }: { review: Review; onSelect: (candidate
   return (
     <div className="bd-review">
       <dl className="bd-meta">
-        <div><dt>Snapshot</dt><dd>#{review.snapshot_id} · {review.data_source === 'puti' ? 'Data PuTI' : 'Data sintetis'}</dd></div>
+        <div><dt>Snapshot</dt><dd>#{review.snapshot_id} · {review.data_source === 'puti' ? 'Data aktual' : 'Data sintetis'}</dd></div>
         <div><dt>Periode simulasi</dt><dd>{formatDate(review.start_date)} – {formatDate(review.end_date)}</dd></div>
         <div><dt>Diperbarui</dt><dd>{formatDateTime(review.finished_at ?? review.created_at)}</dd></div>
         <div><dt>Status</dt><dd><StatusBadge review={review} /></dd></div>

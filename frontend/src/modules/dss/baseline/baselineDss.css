@@ -112,3 +112,11 @@
   .bd-reco-score { margin-left: 0; }
   .bd-criteria div { grid-template-columns: 1fr; gap: var(--space-2); }
 }
+
+/* W13 compact review hierarchy */
+.bd-body { padding: 16px; gap: 16px; }
+.bd-review, .bd-problems { gap: 16px; }
+.bd-problem { padding: 16px; gap: 12px; }
+.bd-metric { padding: 12px; }
+.bd-metric strong { margin-top: 4px; }
+.bd-facts, .bd-reco { padding: 12px; }

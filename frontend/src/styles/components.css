@@ -2,7 +2,7 @@
    sidebar 240px, topbar 64px, kartu radius 12px, kontrol radius 8px. */
 
 /* --- Primitif --- */
-.button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); font: var(--text-button); padding: 10px 26px; border: 1px solid transparent; border-radius: var(--radius-control); background: var(--color-primary); color: var(--color-surface); transition: background .15s; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); font: var(--text-button); padding: 8px 18px; border: 1px solid transparent; border-radius: var(--radius-control); background: var(--color-primary); color: var(--color-surface); transition: background .15s; }
 .button:hover { background: var(--color-primary-hover); }
 .button-ghost { background: var(--color-surface); border-color: var(--color-border); color: var(--color-primary); padding: var(--space-2) var(--space-4); }
 .button-ghost:hover { background: var(--color-primary-light); }
@@ -27,7 +27,7 @@
 
 .navigation-section { padding: var(--space-8) var(--space-5) 0; }
 .navigation-section nav { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
-.nav-link { display: flex; align-items: center; gap: var(--space-4); height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-control); font: var(--text-nav); color: var(--color-body); transition: background .15s, color .15s; }
+.nav-link { display: flex; align-items: center; gap: var(--space-4); height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-control); font: var(--text-nav); color: var(--color-body); transition: background .15s, color .15s; }
 .nav-link:hover { background: var(--color-bg); color: var(--color-heading); }
 .nav-link.active { background: var(--color-primary-light); color: var(--color-primary); }
 .nav-link span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -63,8 +63,8 @@
 .page-heading h1 { margin: var(--space-3) 0 var(--space-2); }
 .page-heading > p:last-child { font: var(--text-body); color: var(--color-body); max-width: 72ch; }
 
-.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-7); margin-bottom: var(--space-8); }
-.metric-card { position: relative; overflow: hidden; padding: var(--space-6) var(--space-6) var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); margin-bottom: var(--space-5); }
+.metric-card { position: relative; overflow: hidden; padding: var(--space-4) var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
 .metric-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--metric-accent, var(--color-primary)); }
 .metric-0 { --metric-accent: var(--color-heading); }
 .metric-1 { --metric-accent: var(--color-danger); }
@@ -88,7 +88,7 @@ button.metric-card p::after { content: " \203A"; }
 .optional-badge { font: var(--text-caption); background: var(--color-primary-light); color: var(--color-primary); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); }
 
 .module-panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }
-.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-6) var(--space-7); border-bottom: 1px solid var(--color-border); }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border); }
 .panel-heading h2 { font: var(--text-h3); }
 .subtle-badge { font: var(--text-body-sm); background: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-muted); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); white-space: nowrap; }
 
@@ -149,7 +149,7 @@ td .status-pill.danger { margin-left: var(--space-3); }
 
 .dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-body); box-shadow: 0 12px 40px rgba(36, 40, 47, .18); }
 .dialog::backdrop { background: rgba(36, 40, 47, .35); }
-.dialog-heading { padding: var(--space-6) var(--space-7); border-bottom: 1px solid var(--color-border); }
+.dialog-heading { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border); }
 .dialog-heading h2 { font: var(--text-h3); }
 .dialog-body { padding: var(--space-6) var(--space-7); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-4); padding: var(--space-5) var(--space-7); border-top: 1px solid var(--color-border); background: var(--color-bg); }
@@ -160,7 +160,7 @@ td .status-pill.danger { margin-left: var(--space-3); }
 .field { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .field > span:first-child { font: var(--text-label); color: var(--color-heading); }
 .field small { font: var(--text-caption); color: var(--color-muted); margin-left: var(--space-2); }
-.field input, .field select { font: var(--text-body); color: var(--color-heading); background: var(--color-surface); height: 40px; padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-control); width: 100%; }
+.field input, .field select { font: var(--text-body); color: var(--color-heading); background: var(--color-surface); height: 36px; padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-control); width: 100%; }
 .field input:focus, .field select:focus { outline: 2px solid var(--color-primary); outline-offset: -1px; border-color: var(--color-primary); }
 .field input:disabled { background: var(--color-bg); color: var(--color-muted); }
 .field [aria-invalid="true"] { border-color: var(--color-danger); }
@@ -450,7 +450,7 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
 @media (max-width: 760px) { .changes-task { width: 100%; } .changes-task-head { padding-left: var(--space-5); padding-right: var(--space-5); } }
 
 /* --- Impor Project Plan (DIG-115) --- */
-.plan-import-form { padding: var(--space-6) var(--space-7); border-bottom: 1px solid var(--color-border); }
+.plan-import-form { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border); }
 .plan-import-status { padding: var(--space-4) var(--space-7) 0; }
 .plan-import-summary { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5) var(--space-7); }
 .plan-import-summary .form-alert ul { margin: var(--space-2) 0 0; padding-left: var(--space-6); }
@@ -572,7 +572,7 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
  .sidebar-brand-header .brand-text small { white-space:nowrap; }
  .sidebar-collapse-toggle { display:grid; place-items:center; flex:none; width:28px; height:32px; padding:0; border:0; background:transparent; color:var(--color-muted); border-radius:var(--radius-control); }
  .sidebar-collapse-toggle:hover { background:var(--color-bg); color:var(--color-heading); }
- .sidebar-collapsed .sidebar { width:72px; overflow-x:hidden; }
+ .sidebar-collapsed .sidebar { width:64px; overflow-x:hidden; }
  .sidebar-collapsed .sidebar-brand-header { justify-content:center; padding:0; }
  .sidebar-collapsed .sidebar-brand-header .brand { display:none; }
  .sidebar-collapsed .sidebar-collapse-toggle { width:36px; height:36px; }
@@ -582,4 +582,27 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
  .sidebar-collapsed .nav-link { justify-content:center; padding:0; }
  .sidebar-collapsed .sidebar-footer { justify-content:center; padding:16px 0; }
  .sidebar-collapsed .page-content { max-width:none; }
+}
+
+/* Compact workspace heading; preserve module-specific layouts. */
+.page-heading { margin-bottom: var(--space-5); }
+.page-heading h1 { margin: 0 0 var(--space-2); }
+.page-heading > p:last-child { margin: 0; }
+
+/* Keep navigation available while the workspace scrolls. */
+@media (min-width: 761px) {
+  .topbar { position: sticky; top: 0; z-index: 20; }
+}
+
+/* Align desktop sidebar and main footer on the same horizontal baseline. */
+@media (min-width: 761px) {
+  .app-shell { --footer-height: 52px; }
+  .sidebar-footer,
+  .main-footer {
+    box-sizing: border-box;
+    height: var(--footer-height);
+    flex: none;
+    padding-block: 0;
+  }
+  .sidebar-collapsed .sidebar-footer { padding-block: 0; }
 }
