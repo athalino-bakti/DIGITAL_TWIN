@@ -1,7 +1,9 @@
-import type { RoleOption, UserAccount } from './api';
+import type { ResourceOption, RoleOption, UserAccount } from './api';
 
 /** Kode role yang memberi izin kelola akun (user:manage). Sama dengan ROLES di backend. */
 export const ADMIN_ROLE = 'admin_it';
+/** Role yang datanya disaring lewat tautan anggota (DIG-19), jadi wajib ditautkan. */
+export const MEMBER_ROLE = 'anggota_tim';
 export const USERNAME_PATTERN = /^[a-z0-9._-]{3,50}$/;
 
 export type UserValues = { username: string; full_name: string; password: string; confirm: string; resource_id: string; roles: string[] };
@@ -25,7 +27,13 @@ export function validateUser(values: UserValues, isNew: boolean, minLength: numb
   if (!values.full_name.trim()) errors.full_name = 'Nama wajib diisi';
   if (isNew) Object.assign(errors, validatePassword(values.password, values.confirm, minLength));
   if (isSelf && !values.roles.includes(ADMIN_ROLE)) errors.roles = 'Role Admin IT tidak bisa dilepas dari akun sendiri';
+  if (values.roles.includes(MEMBER_ROLE) && !values.resource_id) errors.resource_id = 'Akun Anggota Tim wajib ditautkan ke anggota';
   return errors;
+}
+
+/** Anggota yang sudah tertaut ke akun lain tidak bisa dipilih untuk akun ini. */
+export function resourceTakenBy(resource: ResourceOption, username: string | null): string | null {
+  return resource.linked_username && resource.linked_username !== username ? resource.linked_username : null;
 }
 
 /** Role mengikuti urutan daftar pilihan agar tampilan dan isi permintaan konsisten. */

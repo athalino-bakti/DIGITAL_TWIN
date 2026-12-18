@@ -65,9 +65,10 @@ Aturan untuk endpoint baru: data yang memuat email author commit (mis. staging c
 | Kriteria | Kontrol | Tes |
 | --- | --- | --- |
 | Hanya Admin IT yang mengelola akun | Semua endpoint `/api/v1/users` memakai `user:manage`. Tidak ada pendaftaran mandiri; akun dibuat Admin IT. Menu Kelola user hanya tampil untuk pemegang izin itu. | `tests/test_user_admin_api.py`, `tests/test_access_matrix.py` |
-| Selalu ada akun yang bisa mengelola akun lain | Admin tidak bisa menonaktifkan akunnya sendiri atau melepas role yang memberi `user:manage` dari dirinya (409). | `tests/test_user_admin_api.py` |
+| Selalu ada akun yang bisa mengelola akun lain | Admin tidak bisa menonaktifkan akunnya sendiri atau melepas role yang memberi `user:manage` dari dirinya (409). Perubahan role atau status aktif mengunci baris akun Admin IT dan ditolak bila tidak tersisa satu pun Admin IT aktif, sehingga dua admin yang saling melepas bersamaan tidak menghabiskan admin. | `tests/test_user_admin_api.py` |
 | Password tidak bocor | Password minimal 8 karakter dan di-hash scrypt. Hash tidak pernah ada di respons maupun `audit_log`; reset hanya dicatat waktunya. | `tests/test_user_admin_api.py` |
-| Akun yang dicabut langsung tidak berlaku | Akun nonaktif ditolak saat login dan token lamanya ditolak di request berikutnya. Reset password tidak mencabut token yang sudah terbit; token itu tetap sah sampai kedaluwarsa (`ACCESS_TOKEN_EXPIRE_MINUTES`). Bila akun disalahgunakan, nonaktifkan akunnya. | `tests/test_user_admin_api.py` |
+| Akun yang dicabut langsung tidak berlaku | Akun nonaktif ditolak saat login dan token lamanya ditolak di request berikutnya. **Risiko yang diterima:** reset password tidak mencabut token yang sudah terbit, jadi token itu tetap sah sampai kedaluwarsa (`ACCESS_TOKEN_EXPIRE_MINUTES`). Mitigasinya, akun yang disalahgunakan dinonaktifkan, yang langsung berlaku. | `tests/test_user_admin_api.py` |
+| Data anggota tidak tertukar | Satu anggota (D-02) hanya bisa tertaut ke satu akun (`uq_app_user_resource_id`); tautan yang sudah dipakai akun lain ditolak 409 dan ditandai di form. Akun ber-role Anggota Tim wajib ditautkan, karena Task saya dan heatmap miliknya disaring lewat tautan itu (DIG-19). | `tests/test_user_admin_api.py` |
 | Perubahan akun bisa ditelusuri | Pembuatan, perubahan nama, tautan anggota, role, status aktif, dan reset password dicatat di `audit_log` (entity `app_user`). | `tests/test_user_admin_api.py` |
 
 ## Tindak lanjut

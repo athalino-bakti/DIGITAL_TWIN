@@ -106,6 +106,9 @@ class RoleOption(BaseModel):
 class ResourceOption(BaseModel):
     resource_id: str
     resource_name: str
+    linked_username: str | None = Field(
+        default=None, description="Akun yang sudah tertaut ke anggota ini, bila ada"
+    )
 
 
 class UserOptions(BaseModel):

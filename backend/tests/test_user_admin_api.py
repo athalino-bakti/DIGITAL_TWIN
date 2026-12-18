@@ -7,10 +7,12 @@ role lain) dijaga test_access_matrix.py.
 from datetime import date
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from app.modules.auth import security
+from app.modules.auth import security, user_admin
 from app.modules.auth.models import AppUser
+from app.modules.auth.rbac_models import UserAppRole
+from app.modules.auth.user_schemas import UserUpdate
 from app.modules.data.audit_models import AuditLog
 from app.modules.data.models import Resource
 from tests.conftest import REQUIRES_DB, error_fields, make_token
@@ -48,11 +50,11 @@ def audit_rows(db, user_id: int) -> list[AuditLog]:
     )
 
 
-def add_resource(db) -> str:
+def add_resource(db, resource_id: str = "RES-001", name: str = "Davi") -> str:
     db.add(
         Resource(
-            resource_id="RES-001",
-            resource_name="Davi",
+            resource_id=resource_id,
+            resource_name=name,
             primary_role_id="ROLE-BE",
             secondary_role_ids=None,
             cross_role_capable=False,
@@ -61,7 +63,7 @@ def add_resource(db) -> str:
         )
     )
     db.commit()
-    return "RES-001"
+    return resource_id
 
 
 # --- membuat akun ----------------------------------------------------------------------
@@ -281,7 +283,12 @@ def test_options_list_roles_and_resources(client, db):
         "kaur_asman",
         "system_analyst",
     }
-    assert options["resources"] == [{"resource_id": "RES-001", "resource_name": "Davi"}]
+    assert options["resources"] == [
+        {"resource_id": "RES-001", "resource_name": "Davi", "linked_username": None}
+    ]
+    create(client, resource_id="RES-001")
+    linked = client.get("/api/v1/users/options").json()["resources"][0]
+    assert linked["linked_username"] == "tw.rasya"
     assert options["min_password_length"] == 8
 
 
@@ -308,3 +315,93 @@ def test_admin_it_alone_can_manage(client, db):
     )
     assert response.status_code == 201
     assert response.json()["roles"] == []
+
+
+# --- tautan anggota dan Admin IT terakhir (review #79) -----------------------------------
+
+
+def test_resource_already_linked_is_409_on_create(client, db):
+    add_resource(db)
+    create(client, resource_id="RES-001")
+    response = client.post(
+        "/api/v1/users",
+        json={
+            "username": "lain",
+            "full_name": "Lain",
+            "password": PASSWORD,
+            "resource_id": "RES-001",
+        },
+    )
+    assert response.status_code == 409
+    assert "resource_id" in error_fields(response)
+    assert "tw.rasya" in response.text
+
+
+def test_resource_already_linked_is_409_on_update(client, db):
+    add_resource(db)
+    add_resource(db, "RES-002", "Sari")
+    first = create(client, resource_id="RES-001")
+    second = create(client, username="lain", resource_id="RES-002")
+    response = client.patch(f"/api/v1/users/{second['user_id']}", json={"resource_id": "RES-001"})
+    assert response.status_code == 409
+    assert "resource_id" in error_fields(response)
+    # Mengirim ulang tautan miliknya sendiri tetap boleh.
+    same = client.patch(f"/api/v1/users/{first['user_id']}", json={"resource_id": "RES-001"})
+    assert same.status_code == 200
+    # Setelah tautan dilepas, anggota itu bisa dipakai akun lain.
+    client.patch(f"/api/v1/users/{first['user_id']}", json={"resource_id": None})
+    moved = client.patch(f"/api/v1/users/{second['user_id']}", json={"resource_id": "RES-001"})
+    assert moved.status_code == 200
+
+
+def test_member_role_requires_resource_link(client, db):
+    response = client.post(
+        "/api/v1/users",
+        json={
+            "username": "anggota",
+            "full_name": "A",
+            "password": PASSWORD,
+            "roles": ["anggota_tim"],
+        },
+    )
+    assert response.status_code == 422
+    assert "resource_id" in error_fields(response)
+
+    add_resource(db)
+    account = create(client, username="anggota", roles=["anggota_tim"], resource_id="RES-001")
+    unlinked = client.patch(f"/api/v1/users/{account['user_id']}", json={"resource_id": None})
+    assert unlinked.status_code == 422
+    plain = create(client, username="biasa", roles=["kaur_asman"])
+    promoted = client.patch(f"/api/v1/users/{plain['user_id']}", json={"roles": ["anggota_tim"]})
+    assert promoted.status_code == 422
+
+
+def test_admin_from_another_account_can_be_removed_while_one_remains(client, db):
+    token = make_token(db, "admin-dua", ["admin_it"])
+    admin_dua = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).json()[
+        "user_id"
+    ]
+    response = client.patch(f"/api/v1/users/{admin_dua}", json={"roles": ["kaur_asman"]})
+    assert response.status_code == 200
+    response = client.patch(f"/api/v1/users/{admin_dua}", json={"is_active": False})
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("change", [{"roles": ["kaur_asman"]}, {"is_active": False}])
+def test_last_active_admin_is_kept(client, db, change):
+    """Lewat API, admin terakhir selalu akun sendiri (ditolak aturan akun sendiri). Aturan
+    ini menjaga kasus dua admin saling melepas bersamaan: request kedua melihat sisa nol."""
+    with db.begin():
+        db.execute(text("UPDATE app_user SET is_active = false"))
+    lone = AppUser(username="admin-terakhir", full_name="Admin", password_hash="x")
+    db.add(lone)
+    db.flush()
+    db.add(UserAppRole(user_id=lone.user_id, role_code="admin_it"))
+    actor = AppUser(username="pelaku", full_name="Pelaku", password_hash="x")
+    db.add(actor)
+    db.commit()
+
+    with pytest.raises(user_admin.UserAdminError) as error:
+        user_admin.update_user(db, lone.user_id, UserUpdate(**change), actor)
+    assert error.value.status == 409
+    assert "minimal satu Admin IT" in error.value.message

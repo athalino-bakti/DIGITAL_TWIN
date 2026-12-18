@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../shared/api/client';
 import type { UserAccount, UserCreate, UserOptions, UserUpdate } from './api';
-import { normalizeUsername, toggleRole, validateUser, type UserErrors, type UserValues } from './rules';
+import { MEMBER_ROLE, normalizeUsername, resourceTakenBy, toggleRole, validateUser, type UserErrors, type UserValues } from './rules';
 
 type Props = {
   account: UserAccount | null;
@@ -111,9 +111,12 @@ export function UserForm({ account, options, isSelf, onCreate, onUpdate, onClose
             <span>Tautan anggota <small>opsional</small></span>
             <select {...field('resource_id')} value={values.resource_id} onChange={(e) => set('resource_id', e.target.value)}>
               <option value="">Tidak ditautkan</option>
-              {options.resources.map((r) => <option key={r.resource_id} value={r.resource_id}>{r.resource_id} · {r.resource_name}</option>)}
+              {options.resources.map((r) => {
+                const takenBy = resourceTakenBy(r, account?.username ?? null);
+                return <option key={r.resource_id} value={r.resource_id} disabled={takenBy !== null}>{r.resource_id} · {r.resource_name}{takenBy ? ` (dipakai akun ${takenBy})` : ''}</option>;
+              })}
             </select>
-            {message('resource_id') ?? <span className="field-hint">Wajib untuk Anggota Tim, supaya Task saya hanya memuat task miliknya.</span>}
+            {message('resource_id') ?? <span className="field-hint">{values.roles.includes(MEMBER_ROLE) ? 'Wajib untuk Anggota Tim' : 'Diisi bila akun ini milik salah satu anggota tim'}. Satu anggota hanya bisa tertaut ke satu akun.</span>}
           </label>
 
           <fieldset className="field" aria-describedby={errors.roles ? 'user-roles-error' : undefined}>

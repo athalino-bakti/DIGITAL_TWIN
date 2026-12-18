@@ -14,7 +14,8 @@ export type UserAccount = {
 };
 
 export type RoleOption = { role_code: string; role_name: string; description: string };
-export type ResourceOption = { resource_id: string; resource_name: string };
+/** `linked_username` terisi bila anggota sudah tertaut ke akun lain; satu anggota satu akun. */
+export type ResourceOption = { resource_id: string; resource_name: string; linked_username: string | null };
 export type UserOptions = { roles: RoleOption[]; resources: ResourceOption[]; min_password_length: number };
 
 export type UserCreate = { username: string; full_name: string; password: string; resource_id: string | null; roles: string[] };

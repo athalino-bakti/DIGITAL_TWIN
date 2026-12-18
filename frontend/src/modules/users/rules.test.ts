@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { RoleOption, UserAccount } from './api';
-import { filterUsers, normalizeUsername, roleNames, summary, toggleRole, validatePassword, validateUser, type UserValues } from './rules';
+import type { ResourceOption, RoleOption, UserAccount } from './api';
+import { filterUsers, normalizeUsername, resourceTakenBy, roleNames, summary, toggleRole, validatePassword, validateUser, type UserValues } from './rules';
 
 const ROLES: RoleOption[] = [
   { role_code: 'admin_data', role_name: 'Administrator Data', description: '' },
@@ -72,5 +72,20 @@ describe('daftar akun', () => {
   it('meringkas akun nonaktif dan akun aktif tanpa role', () => {
     expect(summary(users)).toBe('4 akun · 1 nonaktif · 1 belum punya role');
     expect(summary([user()])).toBe('1 akun');
+  });
+});
+
+describe('tautan anggota', () => {
+  it('mewajibkan tautan untuk role Anggota Tim', () => {
+    expect(validateUser(values({ roles: ['anggota_tim'] }), true, 8, false).resource_id).toMatch(/wajib/);
+    expect(validateUser(values({ roles: ['anggota_tim'], resource_id: 'RES-001' }), true, 8, false)).toEqual({});
+  });
+
+  it('menandai anggota yang sudah dipakai akun lain, tetapi tidak tautan milik akun sendiri', () => {
+    const linked: ResourceOption = { resource_id: 'RES-001', resource_name: 'Davi', linked_username: 'davi' };
+    expect(resourceTakenBy(linked, null)).toBe('davi');
+    expect(resourceTakenBy(linked, 'tw.rasya')).toBe('davi');
+    expect(resourceTakenBy(linked, 'davi')).toBeNull();
+    expect(resourceTakenBy({ ...linked, linked_username: null }, null)).toBeNull();
   });
 });

@@ -1,8 +1,10 @@
 """Kelola akun pengguna oleh Admin IT (DIG-243).
 
 Aturan yang dijaga di sini, bukan hanya di frontend:
-- admin tidak bisa menonaktifkan akunnya sendiri atau melepas `user:manage` dari dirinya,
-  supaya selalu ada minimal satu akun yang bisa mengelola akun lain;
+- admin tidak bisa menonaktifkan akunnya sendiri atau melepas `user:manage` dari dirinya, dan
+  perubahan pada akun lain tidak boleh menghabiskan akun aktif pemegang `user:manage`;
+- satu anggota (D-02) hanya boleh tertaut ke satu akun, sesuai `uq_app_user_resource_id`;
+- akun ber-role Anggota Tim wajib tertaut ke anggota, karena datanya disaring lewat tautan itu;
 - hash password tidak pernah dikembalikan maupun dicatat di `audit_log`;
 - setiap perubahan dicatat di `audit_log` dalam transaksi yang sama.
 """
@@ -29,6 +31,8 @@ from app.modules.data.audit import record_audit
 from app.modules.data.models import Resource
 
 ENTITY = "app_user"
+# Role yang datanya disaring per anggota tertaut (DIG-19): tanpa tautan, Task saya kosong.
+MEMBER_ROLE = "anggota_tim"
 
 
 class UserAdminError(Exception):
@@ -79,9 +83,50 @@ def _check_roles(db: Session, roles: list[str]) -> None:
         raise UserAdminError(422, f"Role tidak dikenal: {', '.join(unknown)}", "roles")
 
 
-def _check_resource(db: Session, resource_id: str | None) -> None:
-    if resource_id is not None and db.get(Resource, resource_id) is None:
+def _check_resource(db: Session, resource_id: str | None, user_id: int | None = None) -> None:
+    """Anggota harus ada dan belum tertaut ke akun lain (kecuali akun yang sedang diubah)."""
+    if resource_id is None:
+        return
+    if db.get(Resource, resource_id) is None:
         raise UserAdminError(422, f"Anggota {resource_id} tidak ditemukan", "resource_id")
+    owner = db.scalar(select(AppUser.username).where(AppUser.resource_id == resource_id))
+    current = None if user_id is None else db.get(AppUser, user_id)
+    if owner is not None and (current is None or current.username != owner):
+        raise UserAdminError(
+            409, f"Anggota {resource_id} sudah tertaut ke akun {owner}", "resource_id"
+        )
+
+
+def _check_member_link(roles: list[str], resource_id: str | None) -> None:
+    if MEMBER_ROLE in roles and resource_id is None:
+        raise UserAdminError(422, "Akun Anggota Tim wajib ditautkan ke anggota", "resource_id")
+
+
+def _ensure_admin_left(db: Session, target: AppUser, roles: list[str], active: bool) -> None:
+    """Tolak perubahan yang membuat tidak ada lagi akun aktif pemegang user:manage.
+
+    Baris akun pemegang user:manage dikunci dulu, sehingga dua admin yang saling melepas
+    role secara bersamaan diproses bergantian dan yang kedua ditolak.
+    """
+    admin_roles = select(RolePermission.role_code).where(
+        RolePermission.permission_code == Perm.USER_MANAGE.value
+    )
+    holders = select(UserAppRole.user_id).where(UserAppRole.role_code.in_(admin_roles))
+    admins = list(
+        db.scalars(
+            select(AppUser.user_id)
+            .where(AppUser.is_active.is_(True), AppUser.user_id.in_(holders))
+            .order_by(AppUser.user_id)
+            .with_for_update()
+        )
+    )
+    still_admin = active and _grants_user_manage(db, roles)
+    remaining = [uid for uid in admins if uid != target.user_id] + (
+        [target.user_id] if still_admin else []
+    )
+    if not remaining:
+        field = "is_active" if not active else "roles"
+        raise UserAdminError(409, "Harus tersisa minimal satu Admin IT yang aktif", field)
 
 
 def _grants_user_manage(db: Session, roles: list[str]) -> bool:
@@ -120,14 +165,19 @@ def _hash(password: str) -> str:
 def options(db: Session) -> UserOptions:
     roles = db.scalars(select(AppRole).order_by(AppRole.role_code))
     resources = db.execute(
-        select(Resource.resource_id, Resource.resource_name).order_by(Resource.resource_id)
+        select(Resource.resource_id, Resource.resource_name, AppUser.username)
+        .outerjoin(AppUser, AppUser.resource_id == Resource.resource_id)
+        .order_by(Resource.resource_id)
     )
     return UserOptions(
         roles=[
             RoleOption(role_code=r.role_code, role_name=r.role_name, description=r.description)
             for r in roles
         ],
-        resources=[ResourceOption(resource_id=rid, resource_name=name) for rid, name in resources],
+        resources=[
+            ResourceOption(resource_id=rid, resource_name=name, linked_username=linked)
+            for rid, name, linked in resources
+        ],
     )
 
 
@@ -141,6 +191,7 @@ def create_user(db: Session, payload: UserCreate, actor: AppUser) -> UserAccount
         raise UserAdminError(409, f"Username {payload.username} sudah dipakai", "username")
     _check_roles(db, payload.roles)
     _check_resource(db, payload.resource_id)
+    _check_member_link(payload.roles, payload.resource_id)
 
     user = AppUser(
         username=payload.username,
@@ -183,8 +234,14 @@ def update_user(db: Session, user_id: int, payload: UserUpdate, actor: AppUser) 
             raise UserAdminError(
                 409, "Role pengelola akun tidak bisa dilepas dari akun sendiri", "roles"
             )
+    new_resource = changes.get("resource_id", user.resource_id)
     if "resource_id" in changes:
-        _check_resource(db, changes["resource_id"])
+        _check_resource(db, new_resource, user.user_id)
+    if "roles" in changes or "resource_id" in changes:
+        _check_member_link(new_roles, new_resource)
+    new_active = changes.get("is_active", user.is_active)
+    if "roles" in changes or "is_active" in changes:
+        _ensure_admin_left(db, user, new_roles, new_active)
 
     for key in ("full_name", "resource_id", "is_active"):
         if key in changes:
