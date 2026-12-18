@@ -10,6 +10,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "compose.prod.yaml"
+      - "ops/caddy/**"
       - ".github/workflows/docker.yml"
   push:
     branches: [main]
@@ -80,6 +81,27 @@ jobs:
             test "$(echo "$headers" | grep -ci '^x-frame-options:')" = 1
           done
           curl -fsS -D - -o /dev/null http://localhost:8080/api/v1/health | grep -qi '^cache-control: no-store'
+
+      - name: Alamat klien hanya dari proxy HTTPS (DIG-206)
+        run: |
+          set -euo pipefail
+          # Request dari alamat tetap proxy: X-Forwarded-For dipakai sebagai alamat klien.
+          docker run --rm --network jc-prod_internal --ip 172.30.0.250 curlimages/curl:8.11.1 \
+            -fsS -o /dev/null -H 'X-Forwarded-For: 203.0.113.7' http://web:8080/api/v1/health
+          # Request langsung ke port web: X-Forwarded-For palsu tidak dipercaya.
+          curl -fsS -o /dev/null -H 'X-Forwarded-For: 198.51.100.9' http://localhost:8080/api/v1/health
+          logs=$(docker compose logs --no-color --no-log-prefix web)
+          echo "$logs" | grep -q '^203\.0\.113\.7 '
+          ! echo "$logs" | grep -q '^198\.51\.100\.9 '
+
+      - name: Konfigurasi reverse proxy HTTPS valid (DIG-206)
+        env:
+          SITE_DOMAIN: staging.example.test
+        run: |
+          set -euo pipefail
+          docker compose --profile https config --services | grep -qx proxy
+          docker run --rm -e SITE_DOMAIN -v "$PWD/ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 
       - name: Container berjalan tanpa root
         run: |

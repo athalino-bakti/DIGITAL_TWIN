@@ -59,9 +59,10 @@ dari jaringan internal compose.
   satu worker cukup.
 - **Alamat IP klien.** nginx menimpa `X-Forwarded-For` dengan alamat yang ia lihat, dan uvicorn
   hanya mempercayai header itu dari subnet internal compose (`FORWARDED_ALLOW_IPS`). Dengan
-  begitu klien tidak bisa memalsukan alamat untuk menghindari batas login per IP. Bila di depan
-  nginx nanti ada reverse proxy TLS (DIG-206), alamat aslinya perlu diteruskan dengan modul
-  `real_ip` nginx dari proxy itu saja.
+  begitu klien tidak bisa memalsukan alamat untuk menghindari batas login per IP. Di staging
+  dengan HTTPS (DIG-206), reverse proxy Caddy berjalan di alamat tetap `172.30.0.250`, dan modul
+  `real_ip` nginx hanya mengambil alamat klien dari `X-Forwarded-For` bila request datang dari
+  alamat itu (docs/STAGING.md bagian *Domain dan HTTPS*).
 - **Header keamanan** (CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
   `Permissions-Policy`, `Cross-Origin-Opener-Policy`) dipasang di nginx; versi nginx tidak
   ditampilkan. HSTS diaktifkan lewat `STRICT_TRANSPORT_SECURITY` setelah HTTPS ada. Rincian dan

@@ -11,6 +11,12 @@ server {
     # Unggah file impor (Project Plan, workload) lewat API.
     client_max_body_size 10m;
 
+    # Di staging dengan HTTPS (DIG-206), request datang dari Caddy di alamat tetap 172.30.0.250.
+    # Hanya dari alamat itu X-Forwarded-For dipakai sebagai alamat klien, supaya batas login per
+    # IP tetap per klien. Request langsung ke port web tetap memakai alamat koneksinya sendiri.
+    set_real_ip_from 172.30.0.250;
+    real_ip_header X-Forwarded-For;
+
     # Header keamanan (DIG-208, docs/SECURITY_CHECKLIST.md). Berlaku juga untuk respons API
     # yang diteruskan, karena tidak ada add_header di blok location.
     #
