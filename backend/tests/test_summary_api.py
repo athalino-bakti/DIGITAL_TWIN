@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from app.modules.auth.permissions import ROLES, Perm
 from app.modules.data.models import Assignment, Task
 from tests.conftest import REQUIRES_DB, make_token
 
@@ -202,3 +203,12 @@ def test_empty_database(client):
 def test_permission_per_role(client, db, role, expected):
     headers = {"Authorization": f"Bearer {make_token(db, f'uji_{role}', [role])}"}
     assert client.get(URL, headers=headers).status_code == expected
+
+
+def test_overload_names_only_for_roles_that_see_all_workload():
+    """Kartu overload memuat nama dan RLI per anggota, jadi setiap peran yang boleh membuka
+    ringkasan (baseline:read) juga harus boleh melihat beban seluruh anggota (workload:read_all).
+    Bila syarat ini berubah, batasi `items` di summary_service."""
+    for code, (_, _, perms) in ROLES.items():
+        if Perm.BASELINE_READ in perms:
+            assert Perm.WORKLOAD_READ_ALL in perms, code

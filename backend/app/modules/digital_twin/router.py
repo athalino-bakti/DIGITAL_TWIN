@@ -55,7 +55,7 @@ def summary(
     db: Db,
     as_of: Annotated[date | None, Query(description="Tanggal acuan, bawaan hari ini")] = None,
 ) -> BaselineSummary:
-    """Proyek aktif, proyek lewat target, resource overload (menunggu RLI), dan resource
+    """Proyek aktif, proyek lewat target, resource overload (RLI minggu berjalan), dan resource
     multi-role. Aturan tiap kartu ada di `summary_service`."""
     return summary_service.build_summary(db, as_of or date.today())
 
