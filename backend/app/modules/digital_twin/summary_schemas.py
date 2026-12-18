@@ -49,16 +49,28 @@ class MultiRoleCard(BaseModel):
     items: list[MultiRoleResource]
 
 
-class PendingCard(BaseModel):
-    """Kartu yang datanya belum bisa dihitung."""
+class OverloadedResource(BaseModel):
+    resource_id: str
+    resource_name: str
+    primary_role_id: str
+    rli: float
+    category: str = Field(description="Kode kategori RLI, misalnya overload atau overload_berat")
 
-    count: None = None
-    reason: str
+
+class OverloadCard(BaseModel):
+    """Anggota dengan RLI > ambang overload pada minggu berjalan (DIG-40, memakai DIG-187)."""
+
+    count: int
+    week_start: date = Field(description="Senin minggu berjalan yang dihitung")
+    resources: int = Field(description="Jumlah anggota yang sudah bergabung pada minggu itu")
+    formula_version: str
+    provisional: bool
+    items: list[OverloadedResource]
 
 
 class BaselineSummary(BaseModel):
     as_of: date
     active_projects: ProjectCard
     late_projects: LateProjectCard
-    overloaded_resources: PendingCard
+    overloaded_resources: OverloadCard
     multi_role_resources: MultiRoleCard

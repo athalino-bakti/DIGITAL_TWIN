@@ -9,7 +9,7 @@ const summary = (overrides: Partial<BaselineSummary> = {}): BaselineSummary => (
     count: 1,
     items: [{ project_id: 'PRJ-001', project_name: 'SIKEP', status: 'development', priority_rank: 1, target_launch_date: '2026-06-30', projected_finish: '2026-07-07', days_late: 7, open_tasks: 3, late_open_tasks: 1 }],
   },
-  overloaded_resources: { count: null, reason: 'Menunggu RLI' },
+  overloaded_resources: { count: 1, week_start: '2026-11-16', resources: 13, formula_version: 'provisional-2026-11', provisional: true, items: [{ resource_id: 'RES-003', resource_name: 'Putri', primary_role_id: 'ROLE-FE', rli: 1.23, category: 'overload_berat' }] },
   multi_role_resources: {
     count: 2,
     items: [
@@ -23,19 +23,19 @@ const summary = (overrides: Partial<BaselineSummary> = {}): BaselineSummary => (
 describe('buildCards', () => {
   it('menampilkan empat kartu dengan angka dan keterangan', () => {
     const cards = buildCards(summary());
-    expect(cards.map((card) => [card.key, card.value])).toEqual([['active', 2], ['late', 1], ['overload', null], ['multi', 2]]);
+    expect(cards.map((card) => [card.key, card.value])).toEqual([['active', 2], ['late', 1], ['overload', 1], ['multi', 2]]);
     expect(cards[1].note).toBe('Paling telat SIKEP, 7 hari');
     expect(cards[3].note).toBe('1 sedang menjalankan peran lain');
   });
 
-  it('kartu overload tidak bisa diklik selama RLI belum ada', () => {
+  it('kartu overload menampilkan jumlah anggota overload minggu ini', () => {
     const overload = buildCards(summary())[2];
-    expect(overload.clickable).toBe(false);
-    expect(overload.note).toContain('RLI');
+    expect(overload.clickable).toBe(true);
+    expect(overload.note).toBe('Dari 13 anggota, minggu ini');
   });
 
   it('kartu bernilai nol tidak bisa diklik', () => {
-    const cards = buildCards(summary({ late_projects: { count: 0, items: [] }, active_projects: { count: 0, items: [] }, multi_role_resources: { count: 0, items: [] } }));
+    const cards = buildCards(summary({ late_projects: { count: 0, items: [] }, active_projects: { count: 0, items: [] }, multi_role_resources: { count: 0, items: [] }, overloaded_resources: { count: 0, week_start: '2026-11-16', resources: 13, formula_version: 'provisional-2026-11', provisional: true, items: [] } }));
     expect(cards.filter((card) => card.clickable)).toEqual([]);
     expect(cards[1].note).toBe('Semua proyek aktif sesuai target');
   });

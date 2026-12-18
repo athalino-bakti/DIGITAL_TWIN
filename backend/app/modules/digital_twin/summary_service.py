@@ -7,8 +7,10 @@ Aturan, mengikuti AC DIG-40:
   untuk task done, planned_finish untuk task lain, atau tanggal acuan bila task itu belum ditutup
   dan sudah lewat planned_finish (task itu paling cepat selesai hari ini). Ini asumsi tim; belum
   memakai rambatan dependency (DIG-42) atau sisa durasi task.
-- Resource overload: RLI > 1 pada minggu berjalan. Formula RLI belum final (DIG-186) dan
-  service-nya belum ada (DIG-187), jadi kartu ini dikembalikan tanpa angka beserta alasannya.
+- Resource overload: anggota yang sudah bergabung dengan RLI > ambang overload pada minggu
+  berjalan, dihitung dengan service RLI yang sama dengan heatmap (`rli.compute_cell`), sehingga
+  angkanya sama dengan ringkasan tab Beban Resource. Formula RLI masih provisional (DIG-186),
+  jadi versi formula ikut dikirim.
 - Resource multi-role: secondary_role_ids tidak kosong, atau sedang menjalankan role_in_task
   berbeda dari primary_role_id pada penugasan aktif task yang belum ditutup.
 
@@ -32,15 +34,13 @@ from app.modules.digital_twin.summary_schemas import (
     LateProjectCard,
     MultiRoleCard,
     MultiRoleResource,
-    PendingCard,
+    OverloadCard,
+    OverloadedResource,
     ProjectCard,
 )
 
 ACTIVE = (ProjectStatus.PLANNING, ProjectStatus.DEVELOPMENT, ProjectStatus.TESTING)
 CLOSED = (TaskStatus.DONE, TaskStatus.DROPPED)
-RLI_PENDING = (
-    "Menunggu perhitungan Resource Load Index (DIG-187); formula RLI belum final (DIG-186)."
-)
 
 
 def task_end(status: str, planned_finish: date, actual_finish: date | None, as_of: date) -> date:
@@ -58,6 +58,39 @@ def projected_finish(tasks: list[tuple[str, date, date | None]], as_of: date) ->
         if status != TaskStatus.DROPPED
     ]
     return max(ends, default=None)
+
+
+def overload_card(db: Session, as_of: date) -> OverloadCard:
+    """Anggota overload pada minggu berjalan, sama dengan `summary.overloaded` heatmap."""
+    # Impor di sini karena rli memakai task_end dari modul ini.
+    from app.modules.digital_twin import rli
+    from app.modules.digital_twin import rli_config as cfg
+
+    monday = rli.monday_of(as_of)
+    inputs = rli.load_inputs(db, monday, monday + rli.FRIDAY, as_of)
+    joined = [m for m in inputs.members if m.join_date <= monday + rli.FRIDAY]
+    items = []
+    for member in joined:
+        cell = rli.compute_cell(member, monday, inputs)
+        if rli.is_overloaded(cell):
+            items.append(
+                OverloadedResource(
+                    resource_id=member.resource_id,
+                    resource_name=member.resource_name,
+                    primary_role_id=member.primary_role_id,
+                    rli=cell.rli,
+                    category=cell.category,
+                )
+            )
+    items.sort(key=lambda r: (-r.rli, r.resource_id))
+    return OverloadCard(
+        count=len(items),
+        week_start=monday,
+        resources=len(joined),
+        formula_version=cfg.FORMULA_VERSION,
+        provisional=cfg.PROVISIONAL,
+        items=items,
+    )
 
 
 def build_summary(db: Session, as_of: date) -> BaselineSummary:
@@ -138,6 +171,6 @@ def build_summary(db: Session, as_of: date) -> BaselineSummary:
         as_of=as_of,
         active_projects=ProjectCard(count=len(active), items=active),
         late_projects=LateProjectCard(count=len(late), items=late),
-        overloaded_resources=PendingCard(reason=RLI_PENDING),
+        overloaded_resources=overload_card(db, as_of),
         multi_role_resources=MultiRoleCard(count=len(multi), items=multi),
     )
