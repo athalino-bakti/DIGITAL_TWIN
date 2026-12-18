@@ -1,6 +1,6 @@
 # Menjalankan image produksi J&C di satu mesin (DIG-216): PostgreSQL, migrasi, API, dan
-# frontend nginx. Dipakai untuk uji di laptop dan di CI; konfigurasi server staging
-# (rahasia, domain, HTTPS) menyusul di DIG-204 s.d. DIG-206 dan DIG-217.
+# frontend nginx. Dipakai untuk uji di laptop, di CI, dan di server staging (docs/STAGING.md).
+# Di staging, profil `https` menambahkan reverse proxy Caddy untuk domain dan HTTPS (DIG-206).
 #
 #   POSTGRES_PASSWORD=... JWT_SECRET_KEY=... docker compose -f compose.prod.yaml up -d --build
 #
@@ -73,6 +73,29 @@ services:
     networks: [internal]
     restart: unless-stopped
 
+  # Reverse proxy HTTPS (DIG-206), hanya dengan profil `https`. deploy.sh dan setup-server.sh
+  # memakai profil ini bila SITE_DOMAIN diisi di staging.env. Sertifikat disimpan di volume
+  # caddy_data supaya tidak diminta ulang setiap deploy.
+  proxy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    networks:
+      internal:
+        # Alamat tetap: hanya dari alamat ini nginx mempercayai X-Forwarded-For.
+        ipv4_address: 172.30.0.250
+    restart: unless-stopped
+
   # Backup dan uji restore (DIG-218), tidak ikut `up`. Dijalankan terjadwal dari host:
   #   docker compose -f compose.prod.yaml run --rm backup
   # Lihat docs/BACKUP.md.
@@ -105,3 +128,5 @@ networks:
 
 volumes:
   postgres_data:
+  caddy_data:
+  caddy_config:

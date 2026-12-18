@@ -1,0 +1,20 @@
+# Reverse proxy HTTPS staging (DIG-206). Caddy meminta dan memperpanjang sertifikat Let's Encrypt
+# sendiri untuk SITE_DOMAIN, mengalihkan HTTP ke HTTPS, lalu meneruskan request ke nginx (web).
+# Service `proxy` di compose.prod.yaml, aktif lewat profil `https` bila SITE_DOMAIN diisi di
+# staging.env. Lihat docs/STAGING.md bagian "Domain dan HTTPS".
+
+{
+	# Server ini juga dipakai untuk demo; tidak perlu halaman admin Caddy di port 2019.
+	admin off
+}
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+{$SITE_DOMAIN} {
+	# X-Forwarded-For diisi alamat klien yang dilihat Caddy; nginx hanya mempercayai header ini
+	# dari alamat tetap proxy (172.30.0.250), lihat frontend/nginx/default.conf.template.
+	reverse_proxy web:8080
+	header -Server
+}

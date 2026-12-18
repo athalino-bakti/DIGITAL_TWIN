@@ -6,9 +6,9 @@ sintetis.
 
 | Bagian | Jira | Status |
 | --- | --- | --- |
-| Server atau layanan cloud | DIG-204 | Menunggu keputusan tim |
-| Deploy otomatis dari CI | DIG-205 | Workflow `Deploy staging` dan `ops/deploy/deploy.sh` siap; aktif setelah server diisi di pengaturan repository |
-| HTTPS dan domain | DIG-206 | Setelah server ada |
+| Server atau layanan cloud | DIG-204 | IDCloudHost Cloud VPS, 2 vCPU, 4 GB RAM, 40 GB disk, Jakarta |
+| Deploy otomatis dari CI | DIG-205 | Aktif: workflow `Deploy staging` dan `ops/deploy/deploy.sh` |
+| HTTPS dan domain | DIG-206 | Reverse proxy Caddy (profil `https`), bagian *Domain dan HTTPS* |
 | Data sintetis | DIG-49 | `python -m synthetic.load` |
 
 ## Kebutuhan server
@@ -111,6 +111,38 @@ sudah memasangnya ke `/etc/cron.d/jc-backup`.
    di environment `staging`, aktifkan **Required reviewers** dan pilih anggota tim. Setiap
    deploy lalu menunggu persetujuan di tab Actions; tanpa persetujuan, staging tetap di versi
    lama. Matikan lagi setelah demo bila deploy ingin kembali langsung jalan.
+
+## Domain dan HTTPS
+
+Sertifikat Let's Encrypt diterbitkan untuk nama domain, jadi HTTPS dipasang setelah domain ada.
+Reverse proxy Caddy (`ops/caddy/Caddyfile`, service `proxy` dengan profil `https` di
+`compose.prod.yaml`) meminta dan memperpanjang sertifikat sendiri, mengalihkan HTTP ke HTTPS dan
+`www` ke domain utama, lalu meneruskan request ke nginx.
+
+1. Buat A record `@` dan `www` di pengelola DNS domain ke IP server, lalu pastikan sudah
+   terbaca: `nslookup <domain> 8.8.8.8`.
+2. Di server, jalankan ulang skrip persiapan dengan domainnya. Skrip menyimpan `SITE_DOMAIN` ke
+   `staging.env`, membuka port 80 dan 443 di firewall, lalu menjalankan ulang container
+   bersama proxy:
+
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/athalino-bakti/DIGITAL_TWIN/main/ops/deploy/setup-server.sh
+   sudo SITE_DOMAIN=<domain> bash setup-server.sh --start
+   ```
+
+   Data yang sudah ada tidak dimuat ulang. Bila penyedia VPS punya firewall sendiri di panelnya,
+   buka juga port 80 dan 443 di sana.
+3. Ganti variable `STAGING_URL` di GitHub menjadi `https://<domain>`.
+4. Setelah HTTPS berjalan beberapa hari tanpa masalah, isi
+   `STRICT_TRANSPORT_SECURITY=max-age=31536000` di `staging.env` lalu deploy ulang. Browser
+   kemudian menolak HTTP ke domain itu selama setahun, jadi jangan diisi sebelum HTTPS stabil.
+
+Sertifikat disimpan di volume `caddy_data`, sehingga tidak diminta ulang setiap deploy. Selama
+`SITE_DOMAIN` terisi, `deploy.sh` ikut menjalankan profil `https`. Port web (`WEB_PORT`) tetap
+terbuka untuk akses lewat IP dan untuk pemeriksaan kesehatan saat deploy.
+
+nginx hanya mempercayai `X-Forwarded-For` dari alamat tetap proxy (`172.30.0.250`), sehingga
+batas login per IP tetap dihitung per klien dan tidak bisa dipalsukan lewat port web.
 
 ## Alur deploy
 
