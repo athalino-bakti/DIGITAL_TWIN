@@ -1,7 +1,7 @@
 import { apiGet } from '../../../shared/api/client';
 import type { AbsenceType } from '../../data/availability/api';
 
-/** Respons GET /digital-twin/workload-heatmap (DIG-188). Formula RLI masih provisional. */
+/** Respons GET /digital-twin/workload-heatmap (DIG-188). Versi formula RLI di `formula_version`. */
 export type HeatmapWeek = {
   week_start: string;
   week_end: string;

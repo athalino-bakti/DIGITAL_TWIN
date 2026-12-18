@@ -133,7 +133,7 @@ def rows(body) -> dict:
 
 def test_heatmap_computes_rli_per_member_per_week(client, team):
     body = fetch(client)
-    assert (body["formula_version"], body["provisional"]) == ("provisional-2026-11", True)
+    assert (body["formula_version"], body["provisional"]) == ("2026-12", False)
     assert [w["week_start"] for w in body["weeks"]] == ["2026-03-02", "2026-03-09"]
     assert [(w["working_days"], w["holidays"]) for w in body["weeks"]] == [
         (5, []),

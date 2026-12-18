@@ -6,7 +6,7 @@ import { listProjects, type Project } from '../../data/projects/api';
 import { listResources, listRoles, type Resource, type Role } from '../../data/resources/api';
 import { getWorkloadHeatmap, type HeatmapCell, type HeatmapRow, type WorkloadHeatmap } from './api';
 import { CellDetail } from './CellDetail';
-import { categoryOf, cellAt, cellDetails, DEFAULT_WEEKS, describeCell, formatRli, holidayNote, rangeLabel, shortDate, summaryText, visibleRows, WEEK_OPTIONS, weekLabel } from './rules';
+import { categoryOf, cellAt, cellDetails, DEFAULT_WEEKS, describeCell, formatRli, formulaNote, holidayNote, rangeLabel, shortDate, summaryText, visibleRows, WEEK_OPTIONS, weekLabel } from './rules';
 
 type Options = { projects: Project[]; resources: Resource[]; roles: Role[] };
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: WorkloadHeatmap };
@@ -75,7 +75,7 @@ export function HeatmapPanel() {
         </div>
       </div>
 
-      {data?.provisional && <p className="heatmap-note" role="note">Formula RLI masih provisional ({data.formula_version}) sampai disepakati tWinner. Angka dan batas kategori bisa berubah.</p>}
+      {data && <p className="heatmap-note" role="note">{formulaNote(data.provisional, data.formula_version)}</p>}
 
       <div className="panel-toolbar">
         {data ? <p className="toolbar-summary"><strong className={data.summary.overloaded ? 'text-danger' : ''}>{summaryText(data.summary.overloaded, data.summary.resources, data.summary.week_start)}</strong></p> : <span className="toolbar-summary">&nbsp;</span>}

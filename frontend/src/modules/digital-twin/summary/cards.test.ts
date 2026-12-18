@@ -9,7 +9,7 @@ const summary = (overrides: Partial<BaselineSummary> = {}): BaselineSummary => (
     count: 1,
     items: [{ project_id: 'PRJ-001', project_name: 'SIKEP', status: 'development', priority_rank: 1, target_launch_date: '2026-06-30', projected_finish: '2026-07-07', days_late: 7, open_tasks: 3, late_open_tasks: 1 }],
   },
-  overloaded_resources: { count: 1, week_start: '2026-11-16', resources: 13, formula_version: 'provisional-2026-11', provisional: true, items: [{ resource_id: 'RES-003', resource_name: 'Putri', primary_role_id: 'ROLE-FE', rli: 1.23, category: 'overload_berat' }] },
+  overloaded_resources: { count: 1, week_start: '2026-11-16', resources: 13, formula_version: '2026-12', provisional: false, items: [{ resource_id: 'RES-003', resource_name: 'Putri', primary_role_id: 'ROLE-FE', rli: 1.23, category: 'overload_berat' }] },
   multi_role_resources: {
     count: 2,
     items: [
@@ -35,7 +35,7 @@ describe('buildCards', () => {
   });
 
   it('kartu bernilai nol tidak bisa diklik', () => {
-    const cards = buildCards(summary({ late_projects: { count: 0, items: [] }, active_projects: { count: 0, items: [] }, multi_role_resources: { count: 0, items: [] }, overloaded_resources: { count: 0, week_start: '2026-11-16', resources: 13, formula_version: 'provisional-2026-11', provisional: true, items: [] } }));
+    const cards = buildCards(summary({ late_projects: { count: 0, items: [] }, active_projects: { count: 0, items: [] }, multi_role_resources: { count: 0, items: [] }, overloaded_resources: { count: 0, week_start: '2026-11-16', resources: 13, formula_version: '2026-12', provisional: false, items: [] } }));
     expect(cards.filter((card) => card.clickable)).toEqual([]);
     expect(cards[1].note).toBe('Semua proyek aktif sesuai target');
   });

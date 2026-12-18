@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HeatmapCategory, HeatmapCell, HeatmapRow, HeatmapWeek } from './api';
-import { capacityFormula, mandaysText, cellAt, cellDetails, describeCell, formatRli, hasOverload, holidayNote, isOverload, rangeLabel, shortDate, summaryText, visibleRows, weekLabel } from './rules';
+import { capacityFormula, formulaNote, mandaysText, cellAt, cellDetails, describeCell, formatRli, hasOverload, holidayNote, isOverload, rangeLabel, shortDate, summaryText, visibleRows, weekLabel } from './rules';
 
 const CATEGORIES: HeatmapCategory[] = [
   { code: 'rendah', label: 'Rendah', min: null, max: 0.5, overload: false },
@@ -149,5 +149,12 @@ describe('asal angka sel (DIG-237)', () => {
   it('membandingkan mandays dengan hari tersedia, tanpa membagi nol', () => {
     expect(mandaysText({ mandays_total: 5, cell: base })).toBe('Task minggu ini butuh 5,00 mandays, tersedia 4 hari (125%).');
     expect(mandaysText({ mandays_total: 5, cell: { ...base, available_days: 0 } })).toBe('Task minggu ini butuh 5,00 mandays, tersedia 0 hari.');
+  });
+});
+
+describe('catatan versi formula RLI (DIG-186)', () => {
+  it('selalu menyebut bahwa bobot RLI asumsi tim, final maupun provisional', () => {
+    expect(formulaNote(false, '2026-12')).toBe('Formula RLI versi 2026-12. Bobot dan batas kategori adalah asumsi tim J&C dan tWinner, belum dikalibrasi dengan data PuTI.');
+    expect(formulaNote(true, 'provisional-2026-11')).toBe('Formula RLI masih provisional (provisional-2026-11) sampai disepakati tWinner. Angka dan batas kategori bisa berubah.');
   });
 });

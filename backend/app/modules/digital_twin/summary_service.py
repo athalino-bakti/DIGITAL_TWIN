@@ -9,8 +9,7 @@ Aturan, mengikuti AC DIG-40:
   memakai rambatan dependency (DIG-42) atau sisa durasi task.
 - Resource overload: anggota yang sudah bergabung dengan RLI > ambang overload pada minggu
   berjalan, dihitung dengan service RLI yang sama dengan heatmap (`rli.compute_cell`), sehingga
-  angkanya sama dengan ringkasan tab Beban Resource. Formula RLI masih provisional (DIG-186),
-  jadi versi formula ikut dikirim.
+  angkanya sama dengan ringkasan tab Beban Resource. Versi formula RLI (DIG-186) ikut dikirim.
 - Resource multi-role: secondary_role_ids tidak kosong, atau sedang menjalankan role_in_task
   berbeda dari primary_role_id pada penugasan aktif task yang belum ditutup.
 

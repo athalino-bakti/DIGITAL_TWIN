@@ -192,7 +192,7 @@ class ResourceRead(BaseModel):
     seniority: Seniority
     tenure_days: int = Field(description="Lama bergabung dalam hari, dihitung dari join_date")
     is_onboarding: bool = Field(
-        description="Bergabung kurang dari ONBOARDING_DAYS hari yang lalu (asumsi, lihat DIG-186)"
+        description="Bergabung kurang dari ONBOARDING_DAYS hari yang lalu (asumsi tim, DIG-186)"
     )
 
 

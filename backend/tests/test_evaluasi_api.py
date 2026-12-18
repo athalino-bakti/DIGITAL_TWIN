@@ -9,6 +9,7 @@ simulasi tersimpan dari endpoint Run and save modul Simulasi.
 from app.main import app
 from app.modules.auth.permissions import Perm
 from app.modules.evaluasi.kpi_definitions import KPI_KEYS, RLI_FORMULA
+from app.modules.evaluasi.models import KpiEvaluationRow
 from tests.conftest import REQUIRES_DB
 from tests.test_data_permissions import required_permissions, walk
 from tests.test_scenario_api import (  # noqa: F401  (fixture pytest)
@@ -113,6 +114,27 @@ class TestEvaluasiApi:
         assert (sv["tolerance"], sv["status"]) == (100, "same")
         # GET tetap mengembalikan konfigurasi bawaan.
         assert client.get(f"{PREFIX}/runs/{run_id}/kpis").json() == default
+
+    def test_evaluation_from_older_rli_formula_is_not_reused(self, client, db, baseline):
+        """DIG-186: versi formula RLI ikut di-hash, jadi evaluasi dari versi lama dihitung ulang."""
+        assert RLI_FORMULA == "digital_twin.rli 2026-12"
+        run_id = saved_run(client, baseline)["run_id"]
+        old = evaluate(client, run_id).json()
+        row = db.get(KpiEvaluationRow, old["evaluation_id"])
+        row.config_hash = "0" * 64  # seolah dihitung dengan formula provisional-2026-11
+        row.config = {**row.config, "rli_formula": "digital_twin.rli provisional-2026-11"}
+        db.commit()
+
+        url = f"{PREFIX}/runs/{run_id}/kpis"
+        assert client.get(url).json()["detail"]["type"] == "not_evaluated"
+        new = evaluate(client, run_id).json()
+        assert new["evaluation_id"] != old["evaluation_id"]
+        assert new["config"]["rli_formula"] == RLI_FORMULA
+        assert client.get(url).json()["evaluation_id"] == new["evaluation_id"]
+        stale = evaluate(
+            client, run_id, config={"rli_formula": "digital_twin.rli provisional-2026-11"}
+        )
+        assert stale.status_code == 422
 
     def test_replicated_run_reports_median_and_range(self, client, baseline):
         scenario = create(client, parameters=active_overrun(baseline))
