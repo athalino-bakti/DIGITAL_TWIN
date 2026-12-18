@@ -50,7 +50,7 @@ J&C menjalankan ETL paling sedikit satu kali per minggu selama iterasi analisis,
 1. Kedua aplikasi memakai satu basis data PostgreSQL. Tabel J&C berada di schema `public`. tWinner menyimpan skenario dan hasil simulasinya di schema `twinner` miliknya sendiri, dan J&C tidak menulis ke schema tersebut.
 2. Aplikasi tWinner terhubung dengan role basis data `twinner_reader`. Role ini hanya mendapat hak `SELECT` pada objek yang tercantum di bagian 3 dan bagian 7.1, tanpa hak `INSERT`, `UPDATE`, `DELETE`, maupun DDL.
 3. Aplikasi J&C memakai role `jc_app` untuk baca-tulis data. J&C mengubah struktur tabel hanya lewat migrasi Alembic di repository `DIGITAL_TWIN`, tanpa perintah SQL manual.
-4. Sebagai cadangan, J&C menyediakan ekspor 11 berkas CSV final sources dengan nama dan urutan kolom sesuai Data Dictionary (DIG-193).
+4. Sebagai cadangan, J&C menyediakan ekspor 11 berkas CSV final sources dengan nama dan urutan kolom sesuai Data Dictionary (DIG-193). Nilai di berkas ini mentah, sama dengan isi basis data dan format bagian 5, tanpa sanitasi formula spreadsheet. Teks yang diawali `=`, `+`, `-`, atau `@` tidak diberi awalan `'`. Berkas ditujukan untuk dibaca program; bila dibuka di Excel atau Sheets, impor sebagai teks, jangan dibuka langsung. Unduhan `GET /api/v1/data/final-sources.zip` hanya untuk pengguna yang memegang `data_quality:read` dan `workload:read_all` (System Analyst), karena berkas memuat beban kerja dan ketidakhadiran seluruh anggota.
 5. J&C membagikan kredensial koneksi di luar repository. Kredensial tidak ditulis di kode, berkas `.env.example`, maupun dokumen ini.
 
 ## 5. Aturan format data
@@ -293,7 +293,7 @@ Tabel pada bagian ini tidak termasuk final sources. J&C dapat mengubah strukturn
 
 | Objek | Isi | Jira |
 |---|---|---|
-| View Resource Load Index | Nilai RLI per anggota per minggu dari bobot task, beban non-proyek, dan kapasitas peran | DIG-187, DIG-192 |
+| View `resource_load_index` | Nilai RLI per anggota per minggu dari bobot task, beban non-proyek, dan kapasitas peran, beserta `formula_version`. Isinya snapshot `rli_snapshot` (internal J&C) yang dihitung ulang lewat `python -m app.modules.digital_twin.rli_snapshot`, dengan formula yang sama dengan heatmap DIG-188 | DIG-187, DIG-192 |
 | `resource_skills` | Tingkat penguasaan anggota per peran, termasuk lintas peran | DIG-63 |
 | `change_event_details` | Persetujuan CR dan waktu selesai blocker, overrun, hotfix | DIG-63 |
 
@@ -312,7 +312,8 @@ Tabel berikut hanya dipakai aplikasi J&C dan tidak dibaca tWinner.
 | `event_log` | Event log untuk *process mining* | DIG-164 |
 | `data_quality_result` | Hasil pemeriksaan kualitas data per aturan dan per sumber | DIG-145 |
 | `rejected_row` | Baris yang ditolak beserta alasannya | DIG-145 |
-| `audit_log` | Jejak perubahan data final sources: tabel, kunci, kolom, nilai lama, nilai baru, pengubah, waktu | DIG-63 |
+| `task_story_point` | Story point per task (1, 2, 3, 5, 8, 13, 21) untuk perencanaan. D-05 tidak berubah, dan RLI maupun CPM tidak memakainya | DIG-239 |
+| `audit_log` | Jejak perubahan data final sources: tabel, kunci, kolom, nilai lama, nilai baru, pengubah, waktu. Satu baris per perubahan baris; kolom yang berubah ada di `before`/`after` (JSONB). Append-only bagi `jc_app` | DIG-63, DIG-222 |
 | Tabel pengguna dan izin aplikasi | Akun dan peran aplikasi (RBAC), terpisah dari D-03 `roles` | DIG-17, DIG-18 |
 
 ### 7.3 Struktur `resource_skills` dan `change_event_details`

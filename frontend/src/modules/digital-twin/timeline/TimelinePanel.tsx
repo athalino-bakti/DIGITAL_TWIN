@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ApiError, isApiUnreachable } from '../../../shared/api/client';
 import { PERM } from '../../../shared/auth/permissions';
 import { useCan } from '../../../shared/auth/usePermission';
@@ -25,6 +26,9 @@ function describeTask(task: TimelineTask): string {
 export function TimelinePanel() {
   const canSeeMembers = useCan(PERM.masterDataRead);
   const [options, setOptions] = useState<Options | null>(null);
+  // ?proyek= dari tautan backlog di modul Data membuka proyek itu langsung.
+  const [params] = useSearchParams();
+  const linkedProject = params.get('proyek');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [resourceId, setResourceId] = useState('');
   const [lateOnly, setLateOnly] = useState(false);
@@ -37,13 +41,13 @@ export function TimelinePanel() {
     Promise.all([listProjects(controller.signal), canSeeMembers ? listResources(controller.signal) : Promise.resolve([])])
       .then(([projects, resources]) => {
         setOptions({ projects, resources });
-        setProjectId((current) => current ?? projects[0]?.project_id ?? '');
+        setProjectId((current) => current ?? (linkedProject && projects.some((p) => p.project_id === linkedProject) ? linkedProject : projects[0]?.project_id ?? ''));
       })
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === 'AbortError')) { setOptions({ projects: [], resources: [] }); setProjectId((current) => current ?? ''); }
       });
     return () => controller.abort();
-  }, [canSeeMembers]);
+  }, [canSeeMembers, linkedProject]);
 
   const refresh = useCallback((signal?: AbortSignal) => {
     if (projectId === null) return;

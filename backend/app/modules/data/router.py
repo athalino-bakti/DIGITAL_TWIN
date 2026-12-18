@@ -16,6 +16,7 @@ from app.modules.data.enums import (
     ROLE_ID_PATTERN,
     ProjectStatus,
 )
+from app.modules.data.mandays_service import ComplexityMandays, compare_mandays
 from app.modules.data.schemas import (
     AvailabilityCreate,
     AvailabilityRead,
@@ -51,6 +52,26 @@ router.include_router(event_log_router)
 from app.modules.data.project_plan_router import router as project_plan_router  # noqa: E402
 
 router.include_router(project_plan_router)
+
+# Laporan kualitas data dan baris ditolak per impor (DIG-146) juga di modul terpisah.
+from app.modules.data.quality_router import router as quality_router  # noqa: E402
+
+router.include_router(quality_router)
+
+# Jejak audit perubahan final sources (DIG-222) juga di modul terpisah.
+from app.modules.data.audit_router import router as audit_router  # noqa: E402
+
+router.include_router(audit_router)
+
+# ETL staging ke tabel final (DIG-29) juga di modul terpisah.
+from app.modules.data.etl_router import router as etl_router  # noqa: E402
+
+router.include_router(etl_router)
+
+# Ekspor 11 CSV final sources untuk tWinner (DIG-193) juga di modul terpisah.
+from app.modules.data.final_sources_export import router as final_sources_router  # noqa: E402
+
+router.include_router(final_sources_router)
 
 Db = Annotated[Session, Depends(get_db)]
 ProjectIdPath = Annotated[str, Path(pattern=PROJECT_ID_PATTERN, examples=["PRJ-001"])]
@@ -176,6 +197,19 @@ def delete_project(db: Db, project_id: ProjectIdPath) -> Response:
 def list_complexity_levels(db: Db) -> list[ComplexityRead]:
     """Urut dari level tersulit, beserta jumlah task yang memakai tiap level."""
     return service.list_complexity_levels(db)
+
+
+@router.get(
+    "/complexity-levels/mandays",
+    dependencies=MASTER_READ,
+    response_model=list[ComplexityMandays],
+    summary="Bandingkan rentang hari D-04 dengan mandays estimasi dan aktual task (DIG-237)",
+)
+def complexity_mandays(
+    db: Db, project_id: Annotated[str | None, Query(pattern=PROJECT_ID_PATTERN)] = None
+) -> list[ComplexityMandays]:
+    """Hanya angka gabungan per level, tanpa nama task atau anggota."""
+    return compare_mandays(db, project_id)
 
 
 @router.patch(
@@ -427,6 +461,11 @@ def delete_holiday(db: Db, holiday_date: HolidayDatePath) -> Response:
 from app.modules.data.change_event_router import router as change_event_router  # noqa: E402
 
 router.include_router(change_event_router)
+
+# Pemetaan list Trello ke status dan phase (DIG-120), konfigurasi impor Trello.
+from app.modules.data.trello_list_mapping_router import router as trello_list_router  # noqa: E402
+
+router.include_router(trello_list_router)
 
 # "Task saya": blocker dan overrun oleh pelaksana task (DIG-153, DIG-154).
 from app.modules.data.my_task_router import router as my_task_router  # noqa: E402

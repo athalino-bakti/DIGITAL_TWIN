@@ -45,11 +45,13 @@ docker compose -f compose.prod.yaml run --rm --entrypoint sh backup /ops/verify-
 ## Jadwal
 
 Backup harian pukul 02.17 WIB dan uji restore setiap Senin pukul 03.17 WIB, di luar jam kerja
-dan setelah job impor malam. Contoh cron di host (zona waktu server WIB):
+dan setelah job impor malam. Di staging, `ops/deploy/setup-server.sh` memasang jadwal ini ke
+`/etc/cron.d/jc-backup`. Contoh cron di host (zona waktu server WIB); `--env-file staging.env`
+perlu karena cron tidak membaca variabel `POSTGRES_PASSWORD` dari shell:
 
 ```cron
-17 2 * * * cd /opt/jc && docker compose -f compose.prod.yaml run --rm backup >> /var/log/jc/backup.log 2>&1
-17 3 * * 1 cd /opt/jc && docker compose -f compose.prod.yaml run --rm --entrypoint sh backup /ops/verify-restore.sh >> /var/log/jc/backup.log 2>&1
+17 2 * * * cd /opt/jc && docker compose -f compose.prod.yaml --env-file staging.env run --rm backup >> /var/log/jc/backup.log 2>&1
+17 3 * * 1 cd /opt/jc && docker compose -f compose.prod.yaml --env-file staging.env run --rm --entrypoint sh backup /ops/verify-restore.sh >> /var/log/jc/backup.log 2>&1
 ```
 
 Atau systemd timer, misalnya `/etc/systemd/system/jc-backup.service`:

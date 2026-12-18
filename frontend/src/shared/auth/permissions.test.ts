@@ -6,7 +6,7 @@ import { allowed, can, PERM } from './permissions';
 // Matriks peran dari backend/app/modules/auth/permissions.py (seed migrasi 0016).
 const ROLE = {
   kaur_asman: ['master_data:read', 'baseline:read', 'workload:read_all', 'workload:read_own', 'change_event:write', 'availability:write'],
-  system_analyst: ['master_data:read', 'baseline:read', 'workload:read_all', 'workload:read_own', 'change_event:write', 'availability:write', 'data_quality:read'],
+  system_analyst: ['master_data:read', 'baseline:read', 'workload:read_all', 'workload:read_own', 'change_event:write', 'availability:write', 'data_quality:read', 'event_log:export'],
   anggota_tim: ['master_data:read', 'workload:read_own', 'change_event:write_own'],
   admin_data: ['master_data:read', 'master_data:write', 'import:run', 'data_quality:read', 'event_log:export'],
   admin_it: ['user:manage'],
@@ -31,8 +31,8 @@ describe('can', () => {
 
 describe('menu per peran (FR-12)', () => {
   it('Kaur/Asman dan System Analyst melihat semua halaman', () => {
-    expect(menu(ROLE.kaur_asman)).toEqual(['Data', 'Digital Twin', 'Simulasi', 'Evaluasi']);
-    expect(menu(ROLE.system_analyst)).toEqual(['Data', 'Digital Twin', 'Simulasi', 'Evaluasi']);
+    expect(menu(ROLE.kaur_asman)).toEqual(['Data', 'Digital Twin', 'Simulasi', 'Evaluasi', 'Rekomendasi', 'Laporan']);
+    expect(menu(ROLE.system_analyst)).toEqual(['Data', 'Digital Twin', 'Simulasi', 'Evaluasi', 'Rekomendasi', 'Laporan']);
   });
 
   it('anggota tim dan admin data hanya melihat Data', () => {
@@ -40,13 +40,13 @@ describe('menu per peran (FR-12)', () => {
     expect(menu(ROLE.admin_data)).toEqual(['Data']);
   });
 
-  it('Admin IT dan akun tanpa peran tidak melihat menu', () => {
-    expect(menu(ROLE.admin_it)).toEqual([]);
+  it('Admin IT hanya melihat Kelola user, akun tanpa peran tidak melihat menu', () => {
+    expect(menu(ROLE.admin_it)).toEqual(['Kelola user']);
     expect(menu([])).toEqual([]);
   });
 
   it('dua peran digabung', () => {
-    expect(menu([...ROLE.admin_data, ...ROLE.system_analyst])).toEqual(['Data', 'Digital Twin', 'Simulasi', 'Evaluasi']);
+    expect(menu([...ROLE.admin_data, ...ROLE.system_analyst])).toEqual(['Data', 'Digital Twin', 'Simulasi', 'Evaluasi', 'Rekomendasi', 'Laporan']);
   });
 });
 
@@ -61,8 +61,13 @@ describe('tab Data per peran', () => {
     expect(tabs(ROLE.anggota_tim)).toEqual(master);
   });
 
-  it('admin data: master data dan impor', () => {
-    expect(tabs(ROLE.admin_data)).toEqual([...master, 'impor']);
+  it('admin data: master data, alias identitas, impor, kualitas data, dan pemetaan Trello', () => {
+    expect(tabs(ROLE.admin_data)).toEqual([...master, 'alias', 'impor', 'kualitas', 'trello']);
+  });
+
+  it('tab Kualitas data mengikuti izin data_quality:read (DIG-147)', () => {
+    expect(tabs(ROLE.system_analyst)).toContain('kualitas');
+    for (const role of [ROLE.kaur_asman, ROLE.anggota_tim]) expect(tabs(role)).not.toContain('kualitas');
   });
 });
 

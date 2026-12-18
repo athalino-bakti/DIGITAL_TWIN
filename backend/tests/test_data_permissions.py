@@ -35,6 +35,7 @@ EXPECTED = {
     ("POST", "/my-tasks/{task_id}/events/{event_id}/resolve"): Perm.CHANGE_EVENT_WRITE_OWN,
     ("POST", "/overrun-detection"): Perm.CHANGE_EVENT_WRITE,
     ("GET", "/complexity-levels"): Perm.MASTER_DATA_READ,
+    ("GET", "/complexity-levels/mandays"): Perm.MASTER_DATA_READ,
     ("PATCH", "/complexity-levels/{complexity_id}"): Perm.MASTER_DATA_WRITE,
     ("GET", "/resources"): Perm.MASTER_DATA_READ,
     ("POST", "/resources"): Perm.MASTER_DATA_WRITE,
@@ -47,6 +48,7 @@ EXPECTED = {
     ("GET", "/tasks"): Perm.MASTER_DATA_READ,
     ("GET", "/tasks/{task_id}"): Perm.MASTER_DATA_READ,
     ("PATCH", "/tasks/{task_id}/status"): Perm.MASTER_DATA_WRITE,
+    ("PATCH", "/tasks/{task_id}/planning"): Perm.MASTER_DATA_WRITE,
     ("GET", "/availability"): Perm.WORKLOAD_READ_ALL,
     ("POST", "/availability"): Perm.AVAILABILITY_WRITE,
     ("PATCH", "/availability/{availability_id}"): Perm.AVAILABILITY_WRITE,
@@ -58,6 +60,9 @@ EXPECTED = {
     ("POST", "/tasks/{task_id}/takeover"): Perm.AVAILABILITY_WRITE,
     ("GET", "/holidays"): Perm.MASTER_DATA_READ,
     ("POST", "/holidays"): Perm.MASTER_DATA_WRITE,
+    # Ambil libur dari Google Calendar (DIG-236).
+    ("GET", "/holidays/calendar"): Perm.MASTER_DATA_WRITE,
+    ("POST", "/holidays/batch"): Perm.MASTER_DATA_WRITE,
     ("PATCH", "/holidays/{holiday_date}"): Perm.MASTER_DATA_WRITE,
     ("DELETE", "/holidays/{holiday_date}"): Perm.MASTER_DATA_WRITE,
     ("GET", "/workload-items"): Perm.WORKLOAD_READ_ALL,
@@ -68,6 +73,7 @@ EXPECTED = {
     # Event log (DIG-37): membentuk ulang = pengolahan impor, membaca = ekspor (FR-07).
     ("POST", "/event-log/rebuild"): Perm.IMPORT_RUN,
     ("GET", "/event-log"): Perm.EVENT_LOG_EXPORT,
+    ("GET", "/event-log.xes"): Perm.EVENT_LOG_EXPORT,
     # Pemantauan job impor terjadwal (DIG-128).
     ("GET", "/import-jobs"): Perm.DATA_QUALITY_READ,
     ("GET", "/import-jobs/{job_id}"): Perm.DATA_QUALITY_READ,
@@ -79,6 +85,21 @@ EXPECTED = {
     ("DELETE", "/resource-aliases/{alias_id}"): Perm.MASTER_DATA_WRITE,
     # Unggah Project Plan ke staging (DIG-25), sama dengan impor lain.
     ("POST", "/imports/project-plan"): Perm.IMPORT_RUN,
+    # ETL staging ke tabel final (DIG-134).
+    ("POST", "/etl/run"): Perm.IMPORT_RUN,
+    # Jejak audit (DIG-222): bagian traceability laporan kualitas data.
+    ("GET", "/audit-log"): Perm.DATA_QUALITY_READ,
+    # Ekspor 11 CSV final sources untuk tWinner (DIG-193).
+    # Memuat D-08 dan D-09 seluruh anggota, jadi juga butuh workload:read_all (DIG-19).
+    ("GET", "/final-sources.zip"): {Perm.DATA_QUALITY_READ, Perm.WORKLOAD_READ_ALL},
+    # Pemetaan list Trello (DIG-120): konfigurasi impor.
+    ("GET", "/trello-lists"): Perm.IMPORT_RUN,
+    ("PATCH", "/trello-lists/{board_id}/{list_id}"): Perm.IMPORT_RUN,
+    # Laporan kualitas data dan baris ditolak per impor (DIG-146).
+    ("GET", "/quality/summary"): Perm.DATA_QUALITY_READ,
+    ("GET", "/quality/summary.csv"): Perm.DATA_QUALITY_READ,
+    ("GET", "/quality/rejected-rows"): Perm.DATA_QUALITY_READ,
+    ("GET", "/quality/rejected-rows.csv"): Perm.DATA_QUALITY_READ,
 }
 
 
@@ -138,7 +159,9 @@ def test_every_data_endpoint_requires_a_permission():
 def test_data_endpoints_use_the_agreed_permission():
     actual = data_routes()
     assert set(actual) == set(EXPECTED), "endpoint data baru wajib dicatat di EXPECTED"
-    assert actual == {key: {perm} for key, perm in EXPECTED.items()}
+    assert actual == {
+        key: perm if isinstance(perm, set) else {perm} for key, perm in EXPECTED.items()
+    }
 
 
 # --- lewat HTTP -----------------------------------------------------------------------
@@ -198,6 +221,9 @@ CASES = [
     ("admin_data", "get", "/workload-items", None, False),
     ("kaur_asman", "get", "/workload-items", None, True),
     ("system_analyst", "get", "/workload-items", None, True),
+    # Ekspor event log untuk System Analyst (DIG-39); anggota tim tetap ditolak.
+    ("system_analyst", "get", "/event-log", None, True),
+    ("anggota_tim", "get", "/event-log", None, False),
     ("system_analyst", "post", "/workload-items", {}, False),
     ("admin_data", "post", "/workload-items", {}, True),
     ("admin_data", "delete", "/workload-items/WLI-9999", None, True),

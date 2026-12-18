@@ -1,4 +1,4 @@
-import { createBrowserRouter, Link, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Link, Navigate, useLocation } from 'react-router-dom';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { HomeRedirect, RequirePermission } from './RequirePermission';
@@ -8,6 +8,14 @@ import { DataPage } from '../modules/data/DataPage';
 import { DigitalTwinPage } from '../modules/digital-twin/DigitalTwinPage';
 import { SimulasiPage } from '../modules/simulasi/SimulasiPage';
 import { EvaluasiPage } from '../modules/evaluasi/EvaluasiPage';
+import { DssPage } from '../modules/dss/DssPage';
+import { ReportingPage } from '../modules/reporting/ReportingPage';
+import { UsersPage } from '../modules/users/UsersPage';
+
+function SimulationWorkspaceRoute() {
+  const location = useLocation();
+  return <SimulasiPage key={location.key} />;
+}
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -38,9 +46,17 @@ export const router = createBrowserRouter([
           {
             element: <RequirePermission permission={PERM.baselineRead} />,
             children: [
-              { path: 'simulasi', element: <SimulasiPage /> },
+              { path: 'simulasi/:scenarioId?', element: <SimulationWorkspaceRoute /> },
+              { path: 'simulasi/:scenarioId/result', element: <SimulationWorkspaceRoute /> },
               { path: 'evaluasi', element: <EvaluasiPage /> },
+              { path: 'dss', element: <DssPage /> },
+              { path: 'laporan', element: <ReportingPage /> },
             ],
+          },
+          {
+            // Kelola akun (DIG-243): hanya Admin IT.
+            element: <RequirePermission permission={PERM.userManage} />,
+            children: [{ path: 'pengguna', element: <UsersPage /> }],
           },
           { path: '*', element: <section className="empty-state"><h2>Halaman tidak ditemukan</h2><Link to="/">Kembali ke halaman awal</Link></section> },
         ],

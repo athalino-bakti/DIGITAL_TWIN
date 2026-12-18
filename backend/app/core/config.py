@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     app_name: str = "Digital Twin PuTI API"
     app_env: Literal["development", "staging", "production"] = "development"
     database_url: str = "postgresql+psycopg://puti:puti_local@localhost:5432/digital_twin"
+    # Pool koneksi PostgreSQL (DIG-210). Basis data dipakai bersama tWinner, jadi API J&C
+    # dibatasi paling banyak db_pool_size + db_max_overflow koneksi (bawaan 10).
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=5, ge=0, le=50)
+    db_pool_timeout: int = Field(default=10, ge=1, le=120)  # detik menunggu koneksi kosong
+    db_pool_recycle: int = Field(default=1800, ge=60)  # detik sebelum koneksi dibuka ulang
+    db_application_name: str = Field(default="jc-api", max_length=63)
+    # 0 = tanpa batas. Diisi untuk service api saja (compose.prod.yaml), bukan untuk migrasi.
+    db_statement_timeout_ms: int = Field(default=0, ge=0)
+    db_idle_in_transaction_timeout_ms: int = Field(default=0, ge=0)
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     jwt_secret_key: SecretStr = SecretStr(DEV_JWT_SECRET)
@@ -33,6 +43,23 @@ class Settings(BaseSettings):
     # rencana; di dataset dosbim 557 sekaligus. Mati sampai tim sepakat (review PR #39);
     # dry run tetap bisa dipakai.
     overrun_detection_enabled: bool = False
+    # DSS per skenario (SCRUM-61): batas kandidat yang disimulasikan per sweep, termasuk pilihan
+    # pengguna. Bawaannya sama dengan dss.sweep_candidates.MAX_CANDIDATES.
+    dss_max_candidates: int = Field(default=50, ge=1, le=500)
+    # Job sweep DSS (SCRUM-69): sweep yang berjalan bersamaan per proses, dan berapa lama sweep
+    # pending/running tanpa kemajuan dianggap terhenti (proses mati) sehingga dapat diulang.
+    dss_max_concurrent_sweeps: int = Field(default=1, ge=1, le=8)
+    dss_sweep_stale_minutes: int = Field(default=30, ge=1)
+    # Bobot kriteria penilaian kandidat (SCRUM-66); bawaan sama rata sampai disepakati tim.
+    dss_weight_role_match: float = Field(default=0.25, ge=0)
+    dss_weight_available_capacity: float = Field(default=0.25, ge=0)
+    dss_weight_current_work: float = Field(default=0.25, ge=0)
+    dss_weight_kpi_effect: float = Field(default=0.25, ge=0)
+    # DSS kondisi saat ini (dss.baseline): masalah baseline yang diberi kandidat per review,
+    # dan replikasi Monte Carlo untuk kandidat teratas setiap masalah (0 = tanpa replikasi).
+    # Batas kandidat per masalah, job, dan bobot memakai pengaturan DSS di atas.
+    dss_baseline_max_problems: int = Field(default=10, ge=1, le=100)
+    dss_baseline_replications: int = Field(default=0, ge=0, le=5000)
 
     @model_validator(mode="after")
     def check_jwt_secret(self) -> "Settings":

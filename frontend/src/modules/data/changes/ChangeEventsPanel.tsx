@@ -7,9 +7,10 @@ import { listProjects, type Project } from '../projects/api';
 import { createChangeEvent, deleteChangeEvent, DECISION_LABEL, EVENT_LABEL, EVENT_TYPES, listChangeEvents, MODE_LABEL, TASK_STATUS_LABEL, updateChangeEvent, type ChangeEvent, type ChangeEventCreate, type EventType } from './api';
 import { ChangeEventForm } from './ChangeEventForm';
 import { TASK_ID } from './rules';
+import { useProjectScope } from '../projectScope';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; events: ChangeEvent[] };
-type Filters = { project_id: string; event_type: EventType | ''; task: string };
+type Filters = { event_type: EventType | ''; task: string };
 
 // Pil jenis kejadian memakai warna status yang sudah ada di design system.
 const TYPE_CLASS: Record<EventType, string> = {
@@ -26,7 +27,8 @@ const days = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 export function ChangeEventsPanel() {
   const canWrite = useCan(PERM.changeEventWrite);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [filters, setFilters] = useState<Filters>({ project_id: '', event_type: '', task: '' });
+  const [projectId] = useProjectScope();
+  const [filters, setFilters] = useState<Filters>({ event_type: '', task: '' });
   const [taskText, setTaskText] = useState('');
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [editing, setEditing] = useState<ChangeEvent | 'new' | null>(null);
@@ -47,10 +49,10 @@ export function ChangeEventsPanel() {
   }, [taskText]);
 
   const refresh = useCallback((signal?: AbortSignal) => {
-    listChangeEvents({ project_id: filters.project_id || undefined, event_type: filters.event_type ? [filters.event_type] : undefined, affected_task_id: filters.task || undefined }, signal)
+    listChangeEvents({ project_id: projectId || undefined, event_type: filters.event_type ? [filters.event_type] : undefined, affected_task_id: filters.task || undefined }, signal)
       .then((events) => setLoad({ state: 'ready', events }))
       .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) setLoad({ state: 'error' }); });
-  }, [filters]);
+  }, [filters, projectId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,7 +68,7 @@ export function ChangeEventsPanel() {
   }, [events]);
   // Riwayat satu task: info task diambil dari kejadian terbaru (status dan prioritas saat ini).
   const focusTask = filters.task ? events.find((event) => event.affected_task_id === filters.task) ?? null : null;
-  const filtered = Boolean(filters.project_id || filters.event_type || filters.task);
+  const filtered = Boolean(projectId || filters.event_type || filters.task);
 
   const showTask = (event: ChangeEvent) => { if (event.affected_task_id) { setTaskText(event.affected_task_id); setFilters((f) => ({ ...f, task: event.affected_task_id ?? '' })); } };
   const clearTask = () => { setTaskText(''); setFilters((f) => ({ ...f, task: '' })); };
@@ -110,11 +112,6 @@ export function ChangeEventsPanel() {
           ? <p className="toolbar-summary"><strong>{events.length}</strong> kejadian{filtered ? ' sesuai filter' : ''}{EVENT_TYPES.filter((t) => counts.get(t)).map((t) => <span key={t}> · <strong>{counts.get(t)}</strong> {EVENT_LABEL[t].toLowerCase()}</span>)}</p>
           : <span />}
         <div className="workload-filters">
-          <label className="visually-hidden" htmlFor="changes-project">Filter proyek</label>
-          <select id="changes-project" className="workload-select" value={filters.project_id} onChange={(e) => setFilters((f) => ({ ...f, project_id: e.target.value }))}>
-            <option value="">Semua proyek</option>
-            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-          </select>
           <label className="visually-hidden" htmlFor="changes-type">Filter jenis</label>
           <select id="changes-type" className="workload-select" value={filters.event_type} onChange={(e) => setFilters((f) => ({ ...f, event_type: e.target.value as EventType | '' }))}>
             <option value="">Semua jenis</option>
@@ -165,7 +162,7 @@ export function ChangeEventsPanel() {
                 <th scope="col">Tanggal</th>
                 <th scope="col">Jenis</th>
                 {!filters.task && <th scope="col">Task</th>}
-                {!filters.project_id && !filters.task && <th scope="col">Proyek</th>}
+                {!projectId && !filters.task && <th scope="col">Proyek</th>}
                 <th scope="col">Keputusan</th>
                 <th scope="col">Diminta oleh</th>
                 {canWrite && <th scope="col"><span className="visually-hidden">Aksi</span></th>}
@@ -183,7 +180,7 @@ export function ChangeEventsPanel() {
                         : <span className="cell-sub">Tingkat proyek</span>}
                     </td>
                   )}
-                  {!filters.project_id && !filters.task && <td>{event.project_name}</td>}
+                  {!projectId && !filters.task && <td>{event.project_name}</td>}
                   <td>
                     {event.decision ? DECISION_LABEL[event.decision] : <span className="cell-sub">Belum ada</span>}
                     {event.resolution_mode && <span className="cell-sub">{MODE_LABEL[event.resolution_mode]}{event.extension_days ? `, +${days.format(event.extension_days)} hari` : ''}</span>}
@@ -218,7 +215,7 @@ export function ChangeEventsPanel() {
         <ChangeEventForm
           event={editing === 'new' ? null : editing}
           projects={projects}
-          preset={editing === 'new' && focusTask ? { project_id: focusTask.project_id, affected_task_id: focusTask.affected_task_id ?? '' } : undefined}
+          preset={editing !== 'new' ? undefined : focusTask ? { project_id: focusTask.project_id, affected_task_id: focusTask.affected_task_id ?? '' } : projectId ? { project_id: projectId, affected_task_id: '' } : undefined}
           onSubmit={save}
           onClose={() => setEditing(null)}
         />
