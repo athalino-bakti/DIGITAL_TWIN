@@ -38,7 +38,9 @@ mencetak isi variable GitHub yang perlu diisi beserta letak kunci privat untuk s
 `STAGING_SSH_KEY` (kuncinya tidak dicetak ke terminal). `--start` sekaligus menjalankan aplikasi
 dan mengisi data sintetis. Skrip aman dijalankan ulang; `staging.env` yang sudah ada tidak ditimpa.
 Pengaturan lewat environment: `WEB_PORT`, `SSH_PORT`, `JC_DIR`, `REPO_URL`, `SWAP_SIZE`, dan
-`OPEN_HTTPS=1` untuk membuka port 80 dan 443 saat HTTPS dipasang (DIG-206).
+`OPEN_HTTPS=1` untuk membuka port 80 dan 443 saat HTTPS dipasang (DIG-206), serta `SYNTHETIC_ARGS`
+untuk argumen `synthetic.load` saat `--start` (bawaan `--with-trello`), misalnya
+`sudo SYNTHETIC_ARGS="--seed 7 --as-of 2026-12-18 --with-trello" bash setup-server.sh --start`.
 Port SSH yang benar-benar dipakai `sshd` ikut dibuka di firewall walaupun berbeda dari `SSH_PORT`.
 Bila skrip dijalankan ulang dengan `WEB_PORT` atau `SSH_PORT` lain, aturan `ufw` lama tidak
 dihapus dan `staging.env` tidak diperbarui; ubah keduanya manual (`ufw delete allow <port>/tcp`).
@@ -59,13 +61,21 @@ Jalankan pertama kali dan isi data sintetis:
 ```bash
 cd /opt/jc
 docker compose -f compose.prod.yaml --env-file staging.env up -d --build
-docker compose -f compose.prod.yaml --env-file staging.env exec api python -m synthetic.load
+docker compose -f compose.prod.yaml --env-file staging.env exec api python -m synthetic.load --with-trello
 ```
 
 `synthetic.load` hanya mengisi basis data yang D-01 sampai D-11-nya masih kosong, menolak
 `APP_ENV=production`, dan memasukkan semua tabel dalam satu transaksi. Hasilnya sama dengan
 `python -m synthetic` seed 42 per 6 November 2026: 5 proyek, 13 anggota, 136 task, dan
-seterusnya. Akun login dibuat dengan `create_user` dan `set_roles` (docs/DEPLOYMENT.md).
+seterusnya. `--with-trello` ikut memasukkan riwayat Trello sintetis ke staging, memetakan list
+papan, dan membangun ulang event log, sehingga tab Process Map berisi data. Bila final sources
+sudah dimuat tanpa opsi itu, jalankan `python -m synthetic.load --trello-only` dengan `--seed` dan
+`--as-of` yang sama.
+
+Untuk UAT atau demo, pilih tanggal acuan dekat tanggal pelaksanaan supaya ada proyek aktif dan
+task yang terlambat, misalnya `--seed 7 --as-of 2026-12-18` (2 proyek aktif, 14 task lewat
+jadwal). Seed 42 per 6 November dipakai sebagai acuan tes. Akun login dibuat lewat menu Kelola
+user, atau `create_user` dan `set_roles` untuk Admin IT pertama (docs/DEPLOYMENT.md).
 
 Bila server disiapkan manual, pasang juga jadwal backup sesuai docs/BACKUP.md; `setup-server.sh`
 sudah memasangnya ke `/etc/cron.d/jc-backup`.
