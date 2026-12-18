@@ -636,3 +636,6 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
   }
   .sidebar-collapsed .sidebar-footer { padding-block: 0; }
 }
+
+/* Kelola user (DIG-243) */
+.users-search { min-width: 280px; }

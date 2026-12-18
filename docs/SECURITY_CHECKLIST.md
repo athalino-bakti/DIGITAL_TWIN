@@ -60,6 +60,16 @@ Cara memeriksa:
 
 Aturan untuk endpoint baru: data yang memuat email author commit (mis. staging commit di DIG-27) wajib melewati `mask_email` atau `mask_emails_deep` sebelum dikirim, dan pemetaan identitasnya memakai `alias_ref`.
 
+## Kelola akun pengguna (DIG-243)
+
+| Kriteria | Kontrol | Tes |
+| --- | --- | --- |
+| Hanya Admin IT yang mengelola akun | Semua endpoint `/api/v1/users` memakai `user:manage`. Tidak ada pendaftaran mandiri; akun dibuat Admin IT. Menu Kelola user hanya tampil untuk pemegang izin itu. | `tests/test_user_admin_api.py`, `tests/test_access_matrix.py` |
+| Selalu ada akun yang bisa mengelola akun lain | Admin tidak bisa menonaktifkan akunnya sendiri atau melepas role yang memberi `user:manage` dari dirinya (409). | `tests/test_user_admin_api.py` |
+| Password tidak bocor | Password minimal 8 karakter dan di-hash scrypt. Hash tidak pernah ada di respons maupun `audit_log`; reset hanya dicatat waktunya. | `tests/test_user_admin_api.py` |
+| Akun yang dicabut langsung tidak berlaku | Akun nonaktif ditolak saat login dan token lamanya ditolak di request berikutnya. Reset password tidak mencabut token yang sudah terbit; token itu tetap sah sampai kedaluwarsa (`ACCESS_TOKEN_EXPIRE_MINUTES`). Bila akun disalahgunakan, nonaktifkan akunnya. | `tests/test_user_admin_api.py` |
+| Perubahan akun bisa ditelusuri | Pembuatan, perubahan nama, tautan anggota, role, status aktif, dan reset password dicatat di `audit_log` (entity `app_user`). | `tests/test_user_admin_api.py` |
+
 ## Tindak lanjut
 
 | Butir | Jira |

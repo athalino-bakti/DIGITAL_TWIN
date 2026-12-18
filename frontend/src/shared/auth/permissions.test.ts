@@ -40,8 +40,8 @@ describe('menu per peran (FR-12)', () => {
     expect(menu(ROLE.admin_data)).toEqual(['Data']);
   });
 
-  it('Admin IT dan akun tanpa peran tidak melihat menu', () => {
-    expect(menu(ROLE.admin_it)).toEqual([]);
+  it('Admin IT hanya melihat Kelola user, akun tanpa peran tidak melihat menu', () => {
+    expect(menu(ROLE.admin_it)).toEqual(['Kelola user']);
     expect(menu([])).toEqual([]);
   });
 
