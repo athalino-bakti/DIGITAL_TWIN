@@ -51,7 +51,9 @@ def code_of(card: dict) -> str:
 
 
 def load(db, world, board) -> None:
-    db.execute(text("TRUNCATE staging_trello_action, trello_list_mapping, event_log"))
+    db.execute(
+        text("TRUNCATE staging_trello_action, trello_list_mapping, event_log, resource_alias")
+    )
     rows = final_source_rows(world)
     for table in ("projects", "resources", "tasks", "change_events"):
         db.execute(insert(Base.metadata.tables[table]), rows[table])
@@ -201,6 +203,39 @@ def test_resource_waits_for_alias_but_actor_is_kept(loaded, db, board):
     usernames = {m["username"] for m in board["members"]}
     trello_actors = {e.actor_name for e in list_event_log(db) if e.source == "trello"}
     assert trello_actors and trello_actors <= usernames | {m["fullName"] for m in board["members"]}
+
+
+def map_member(db, member: dict, resource_id: str) -> None:
+    db.execute(
+        text(
+            "INSERT INTO resource_alias (resource_id, source, alias, alias_key) "
+            "VALUES (:r, 'trello', :m, :m)"
+        ),
+        {"r": resource_id, "m": member["id"]},
+    )
+
+
+def test_rebuild_fills_resource_from_trello_alias(loaded, client, db, world, board):
+    """DIG-246: alias yang ditambah sesudah impor mengisi event lama; sisanya tetap kosong."""
+    by_username = {r.aliases["trello_username"]: r.resource_id for r in world.resources}
+    *mapped, unmapped = board["members"]
+    expected = {m["id"]: by_username[m["username"]] for m in mapped}
+    for member in mapped:
+        map_member(db, member, expected[member["id"]])
+    db.commit()
+
+    report = rebuild_event_log(db)
+    events = list_event_log(db)
+    for event in events:
+        assert event.resource_id == expected.get(event.actor_source_id)
+    assert report.events_without_resource == sum(e.resource_id is None for e in events)
+    assert 0 < report.events_without_resource < report.events
+    assert any(e.actor_source_id == unmapped["id"] and e.actor_name for e in events)
+
+    xes = client.get(f"{URL}.xes")
+    assert xes.status_code == 200, xes.text
+    assert f'key="org:resource" value="{expected[mapped[0]["id"]]}"' in xes.text
+    assert 'key="org:role"' in xes.text
 
 
 def test_mapped_list_renames_status_activity(loaded, db):

@@ -18,14 +18,15 @@ beban non-proyek (`WLI-...`) dan kartu tanpa kode bukan case. Pemetaan action ke
 Action lain dilewati dan dihitung per alasan di laporan. Riwayat commit (staging_commit, DIG-27)
 belum ada dan akan menjadi sumber ketiga.
 
-`org:resource` (resource_id) diisi lewat `resolve_resource`. Selama alias identitas (DIG-24)
-belum ada, fungsinya selalu None dan akun pelaku tetap tersimpan di actor_source_id dan
-actor_name, sehingga bangun ulang setelah DIG-24 cukup mengisi resource_id.
+`org:resource` (resource_id) diisi dari alias identitas Trello (DIG-24) lewat `trello_resolver`,
+dengan aturan pencocokan yang sama dengan ETL (DIG-131). Akun yang belum dipetakan dibiarkan
+kosong; actor_source_id dan actor_name tetap tersimpan, jadi bangun ulang setelah aliasnya
+dipetakan mengisi resource_id. Peminta D-10 berupa nama bebas, sehingga tidak dicocokkan.
 """
 
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
@@ -33,7 +34,7 @@ from typing import Any
 from sqlalchemy import delete, insert, select, text
 from sqlalchemy.orm import Session
 
-from app.modules.data.enums import ChangeEventType
+from app.modules.data.enums import ChangeEventType, IdentitySource
 from app.modules.data.event_log_models import EventLogEntry
 from app.modules.data.models import ChangeEvent, Resource, Task
 from app.modules.data.staging_models import StagingTrelloAction, TrelloListMapping
@@ -62,9 +63,16 @@ def task_id_from_card(card_name: str | None) -> str | None:
     return match.group(1) if match else None
 
 
-def resolve_resource(actor_source_id: str | None, actor_name: str | None) -> str | None:
-    """resource_id untuk akun pelaku. Kait DIG-131: dipakai setelah resource_alias (DIG-24) ada."""
-    return None
+Resolver = Callable[[str | None], str | None]
+
+
+def trello_resolver(db: Session) -> Resolver:
+    """Pencari resource_id dari id member Trello. Indeks alias dibaca sekali per bangun ulang."""
+    # Impor di sini karena modul alias dan ETL memakai fungsi dari modul ini.
+    from app.modules.data.etl.identity import load_alias_index, resolve
+
+    index = load_alias_index(db)
+    return lambda member_id: resolve(index, IdentitySource.TRELLO, member_id)
 
 
 def _assigned_member(raw: Mapping[str, Any]) -> tuple[str | None, str | None]:
@@ -78,7 +86,10 @@ def _assigned_member(raw: Mapping[str, Any]) -> tuple[str | None, str | None]:
 
 
 def trello_event(
-    row: Mapping[str, Any], task_id: str, list_status: Mapping[tuple[str, str], str]
+    row: Mapping[str, Any],
+    task_id: str,
+    list_status: Mapping[tuple[str, str], str],
+    resolve_member: Resolver = lambda member_id: None,
 ) -> dict[str, Any] | Skip:
     """Satu baris staging_trello_action menjadi satu event, atau Skip beserta alasannya."""
     kind_type = row["action_type"]
@@ -115,7 +126,7 @@ def trello_event(
         "activity": activity[:100],
         "activity_kind": kind,
         "event_time": row["action_date"],
-        "resource_id": resolve_resource(*actor),
+        "resource_id": resolve_member(actor[0]),
         "actor_source_id": actor[0],
         "actor_name": actor[1],
         "source": "trello",
@@ -163,6 +174,7 @@ def build_events(db: Session) -> tuple[list[dict[str, Any]], Counter[str]]:
         for m in db.scalars(select(TrelloListMapping).where(TrelloListMapping.status.is_not(None)))
     }
 
+    resolve_member = trello_resolver(db)
     events: list[dict[str, Any]] = []
     for row in rows:
         if not row["card_id"]:
@@ -175,7 +187,7 @@ def build_events(db: Session) -> tuple[list[dict[str, Any]], Counter[str]]:
                 "kartu_beban_non_proyek" if name.startswith("WLI-") else "kartu_tanpa_kode_task"
             ] += 1
             continue
-        event = trello_event(row, task, list_status)
+        event = trello_event(row, task, list_status, resolve_member)
         if isinstance(event, Skip):
             skipped[event.reason] += 1
         else:
