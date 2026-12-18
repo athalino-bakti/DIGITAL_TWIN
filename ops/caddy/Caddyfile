@@ -2,9 +2,8 @@
 # sendiri untuk SITE_DOMAIN, mengalihkan HTTP ke HTTPS, lalu meneruskan request ke nginx (web).
 # Service `proxy` di compose.prod.yaml, aktif lewat profil `https` bila SITE_DOMAIN diisi di
 # staging.env. Lihat docs/STAGING.md bagian "Domain dan HTTPS".
-
 {
-	# Server ini juga dipakai untuk demo; tidak perlu halaman admin Caddy di port 2019.
+	# Endpoint admin Caddy (port 2019) tidak dipakai; konfigurasi diubah lewat restart container.
 	admin off
 }
 
