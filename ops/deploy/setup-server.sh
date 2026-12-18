@@ -20,6 +20,8 @@ SSH_PORT_GIVEN=${SSH_PORT:+1}
 SSH_PORT=${SSH_PORT:-22}
 SERVER_TZ=${SERVER_TZ:-Asia/Jakarta}
 SWAP_SIZE=${SWAP_SIZE:-2G}
+# Argumen synthetic.load saat --start; --with-trello mengisi riwayat Trello untuk Process Map.
+SYNTHETIC_ARGS=${SYNTHETIC_ARGS:---with-trello}
 OPEN_HTTPS=${OPEN_HTTPS:-0}
 
 START=0
@@ -182,7 +184,7 @@ if [ "$START" = 1 ]; then
   echo "   API siap"
   step "Mengisi data sintetis (hanya bila D-01 sampai D-11 masih kosong)"
   load_status=0
-  load_err=$(as_jc sh -c "cd $JC_DIR && $compose exec -T api python -m synthetic.load" 2>&1 >/dev/null) || load_status=$?
+  load_err=$(as_jc sh -c "cd $JC_DIR && $compose exec -T api python -m synthetic.load $SYNTHETIC_ARGS" 2>&1 >/dev/null) || load_status=$?
   if [ "$load_status" -eq 0 ]; then
     echo "   data sintetis dimuat"
   elif printf '%s' "$load_err" | grep -q 'sudah berisi data'; then

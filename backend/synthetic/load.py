@@ -11,17 +11,27 @@ AC DIG-49: data di staging hanya data sintetis. Karena itu perintah ini:
 
 Data dibangun langsung dari generator (`synthetic.world`), sama persis dengan isi CSV dari
 `python -m synthetic` pada seed dan tanggal acuan yang sama.
+
+Dengan `--with-trello`, ekspor papan Trello sintetis dari dunia yang sama ikut dimasukkan ke
+staging (`staging_trello_action`), list papan dipetakan ke status dan phase, lalu `event_log`
+dibangun ulang. Tanpa ini tab Process Map kosong, karena Process Map membaca event log dari
+riwayat Trello. Pemetaan list yang sudah diisi tidak ditimpa.
+
+Bila final sources sudah terisi lebih dulu (misalnya lewat `setup-server.sh --start`), pakai
+`--trello-only` dengan seed dan tanggal acuan yang sama seperti saat final sources dimuat.
 """
 
 import argparse
 import sys
 from datetime import date
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session
 
 from synthetic.final_sources import final_source_rows
-from synthetic.world import build_world
+from synthetic.raw_sources import TRELLO_LISTS, trello_board
+from synthetic.world import World, build_world
 
 # Urutan isi mengikuti foreign key.
 LOAD_ORDER = (
@@ -37,6 +47,18 @@ LOAD_ORDER = (
     "availability",
     "change_events",
 )
+# Status dan phase untuk list papan Trello sintetis (lihat `raw_sources.trello_board`).
+TRELLO_LIST_MAPPING = {
+    "Backlog": ("not_started", None),
+    "To Do": ("not_started", None),
+    "In Progress": ("in_progress", None),
+    "Blocked": ("blocked", None),
+    "Hold": ("on_hold", None),
+    "QA": ("in_qa", "testing"),
+    "Done": ("done", None),
+}
+assert set(TRELLO_LIST_MAPPING) == set(TRELLO_LISTS)
+
 # Tabel referensi yang sudah diisi migrasi 0005; baris yang ID-nya sudah ada tidak ditimpa.
 SEEDED = {"roles": "role_id", "complexity_levels": "complexity_id"}
 
@@ -45,7 +67,9 @@ class NotEmptyError(Exception):
     pass
 
 
-def load(connection: Connection, seed: int, as_of: date) -> dict[str, int]:
+def load(
+    connection: Connection, seed: int, as_of: date, with_trello: bool = False
+) -> dict[str, int]:
     """Masukkan final sources sintetis; kembalikan jumlah baris baru per tabel."""
     import app.modules.data.models  # noqa: F401  (mendaftarkan tabel ke metadata)
     from app.db.base import Base
@@ -63,7 +87,8 @@ def load(connection: Connection, seed: int, as_of: date) -> dict[str, int]:
             f"basis data sudah berisi data ({detail}); hanya untuk basis data kosong"
         )
 
-    rows = final_source_rows(build_world(seed, as_of))
+    world = build_world(seed, as_of)
+    rows = final_source_rows(world)
     inserted: dict[str, int] = {}
     for name in LOAD_ORDER:
         table = tables[name]
@@ -75,13 +100,57 @@ def load(connection: Connection, seed: int, as_of: date) -> dict[str, int]:
         if batch:
             connection.execute(insert(table), batch)
         inserted[name] = len(batch)
+    if with_trello:
+        inserted.update(load_trello(connection, world))
     return inserted
+
+
+def load_trello(connection: Connection, world: World) -> dict[str, int]:
+    """Riwayat Trello sintetis ke staging, pemetaan list, lalu bangun ulang event_log.
+
+    Memakai transaksi `connection`: Session bergabung lewat savepoint, sehingga commit di
+    `rebuild_event_log` tidak menutup transaksi pemuatan.
+    """
+    from app.integrations.trello.parser import parse_board_export
+    from app.modules.data.event_log import rebuild_event_log
+    from app.modules.data.staging_models import TrelloListMapping
+    from app.modules.data.trello_staging import save_trello_import
+
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    try:
+        saved = save_trello_import(session, parse_board_export(trello_board(world)))
+        mapped = 0
+        for name, (status, phase) in TRELLO_LIST_MAPPING.items():
+            result = session.execute(
+                update(TrelloListMapping)
+                .where(TrelloListMapping.list_name == name, TrelloListMapping.status.is_(None))
+                .values(status=status, phase=phase)
+            )
+            mapped += result.rowcount
+        report = rebuild_event_log(session)
+    finally:
+        session.close()
+    return {
+        "staging_trello_action": saved.inserted,
+        "trello_list_mapping": mapped,
+        "event_log": report.events,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m synthetic.load", description=__doc__)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--as-of", type=date.fromisoformat, default=date(2026, 11, 6))
+    parser.add_argument(
+        "--with-trello",
+        action="store_true",
+        help="ikut isi riwayat Trello, pemetaan list, dan event log (untuk Process Map)",
+    )
+    parser.add_argument(
+        "--trello-only",
+        action="store_true",
+        help="hanya isi riwayat Trello dan event log untuk final sources yang sudah dimuat",
+    )
     args = parser.parse_args(argv)
 
     # Dibaca lewat pengaturan aplikasi (environment, .env, dan SECRETS_DIR), sama seperti API,
@@ -94,9 +163,20 @@ def main(argv: list[str] | None = None) -> int:
 
     from app.db.session import engine
 
+    if args.trello_only:
+        with engine.begin() as connection:
+            if not connection.scalar(text("SELECT count(*) FROM tasks")):
+                print("ditolak: tasks masih kosong; muat final sources dulu", file=sys.stderr)
+                return 1
+            inserted = load_trello(connection, build_world(args.seed, args.as_of))
+        print(f"riwayat Trello sintetis seed {args.seed} per {args.as_of.isoformat()} dimuat")
+        for name, count in inserted.items():
+            print(f"  {name}: {count}")
+        return 0
+
     try:
         with engine.begin() as connection:
-            inserted = load(connection, args.seed, args.as_of)
+            inserted = load(connection, args.seed, args.as_of, with_trello=args.with_trello)
     except NotEmptyError as exc:
         print(f"ditolak: {exc}", file=sys.stderr)
         return 1
