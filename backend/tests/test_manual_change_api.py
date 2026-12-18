@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 
 from app.modules.auth.models import AppUser
 from app.modules.data import manual_change
@@ -247,3 +247,26 @@ def test_status_form_without_change_records_nothing(client, db, setup):
     response = client.patch(f"{DATA}/tasks/TSK-0001/status", json={"status": "in_progress"})
     assert response.status_code == 200, response.text
     assert changes(db, "TSK-0001") == []
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [("status", {"status": "on_hold"}), ("planning", {"story_points": 3})],
+)
+def test_task_row_is_locked_while_updating(client, db, setup, path, body):
+    """DIG-241: form status dan planning mengunci baris task seperti jalur CR dan blocker."""
+    statements: list[str] = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    engine = db.get_bind().engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        response = client.patch(f"{DATA}/tasks/TSK-0001/{path}", json=body)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert response.status_code == 200, response.text
+    assert any("FROM tasks" in sql and "FOR UPDATE" in sql for sql in statements), (
+        "baris task tidak dikunci"
+    )
