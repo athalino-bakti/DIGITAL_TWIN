@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.modules.data.audit_models import AuditLog
-from app.modules.data.etl.load import run_project
+from app.modules.data.etl.load import run, run_project
 from app.modules.data.import_job_models import ImportJob
 from app.modules.data.manual_change_models import TaskManualChange
 from app.modules.data.models import Assignment, Task, TaskDependency
@@ -275,6 +275,27 @@ def test_task_id_of_other_project_is_rejected_and_left_alone(client, db, setup):
         "TSK-0001", 2, "DQ-TSK-014", "tolak"
     )  # fmt: skip
     assert setup["project"] in row.message
+
+
+def test_run_refreshes_rli_snapshot_in_the_same_transaction(db, setup):
+    view = text("SELECT * FROM resource_load_index WHERE resource_id = :r ORDER BY week_start")
+    run(db, setup["project"], as_of=date(2026, 11, 4))
+    db.commit()
+    rows = db.execute(view, {"r": setup["sari"]}).all()
+    assert rows and {r.as_of for r in rows} == {date(2026, 11, 4)}
+    # TSK-0001 (2 s.d. 4 Nov) baru dimuat ETL, jadi minggu 2 Nov sudah memuat bebannya.
+    week = next(r for r in rows if r.week_start == date(2026, 11, 2))
+    assert week.project_load > 0
+
+
+def test_run_without_batch_leaves_snapshot_alone(db, setup):
+    run(db, setup["project"], as_of=date(2026, 11, 4))
+    db.commit()
+    before = db.execute(text("SELECT count(*), max(as_of) FROM resource_load_index")).one()
+    run(db, "PRJ-999", as_of=date(2026, 11, 11))
+    db.commit()
+    after = db.execute(text("SELECT count(*), max(as_of) FROM resource_load_index")).one()
+    assert tuple(after) == tuple(before)
 
 
 def test_endpoint_runs_etl_and_needs_known_project(client, setup):

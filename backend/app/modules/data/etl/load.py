@@ -63,6 +63,7 @@ from app.modules.data.staging_models import (
     StagingTrelloAction,
     TrelloListMapping,
 )
+from app.modules.digital_twin import rli_snapshot
 
 LOADED = ("tasks", "task_dependencies", "assignments")
 SOURCE = "project_plan"
@@ -544,15 +545,23 @@ def run_project(db: Session, project_id: str) -> EtlReport:
     return report
 
 
-def run(db: Session, project_id: str | None = None) -> list[EtlReport]:
-    """ETL semua proyek, atau satu proyek. Tidak commit.
+def run(db: Session, project_id: str | None = None, as_of: date | None = None) -> list[EtlReport]:
+    """ETL semua proyek, atau satu proyek, lalu isi ulang snapshot RLI (DIG-194). Tidak commit.
+
+    Snapshot dihitung di transaksi yang sama bila ada batch yang dimuat, jadi view
+    `resource_load_index` untuk tWinner selalu sesuai dengan tasks dan assignments yang baru
+    dimuat (DATA_CONTRACT bagian 3).
 
     Dua jalan bersamaan bisa memberi `next_id` DEP/ASG yang sama dan salah satunya gagal 500
     (review PR #61), jadi jalan berikutnya menunggu sampai transaksi yang sedang berjalan selesai.
     """
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext("etl.load.run"))))
     projects = [project_id] if project_id else plan_projects(db)
-    return [run_project(db, p) for p in projects]
+    reports = [run_project(db, p) for p in projects]
+    if any(r.job_id is not None for r in reports):
+        db.flush()
+        rli_snapshot.refresh(db, as_of or date.today())
+    return reports
 
 
 __all__ = ["EtlReport", "Problem", "run", "run_project"]
