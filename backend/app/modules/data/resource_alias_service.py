@@ -5,8 +5,7 @@ entity resolution ETL (DIG-131) semuanya memakainya, supaya identitas yang sama 
 menghasilkan kunci yang sama.
 
 Daftar belum terpetakan dihitung saat request dari staging. Tiap sumber punya satu pengumpul di
-`COLLECTORS`; Project Plan (DIG-113) dan TeamGit (DIG-121) cukup menambah pengumpulnya sendiri
-tanpa mengubah endpoint.
+`COLLECTORS`; Project Plan (DIG-113) cukup menambah pengumpulnya sendiri tanpa mengubah endpoint.
 """
 
 import hmac
@@ -18,7 +17,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.privacy import alias_ref, mask_email
+from app.core.privacy import alias_ref, mask_email, mask_emails_in_text
+from app.modules.data.commit_models import StagingCommit
 from app.modules.data.enums import IdentitySource
 from app.modules.data.event_log import _assigned_member
 from app.modules.data.models import Resource
@@ -195,8 +195,19 @@ def trello_sightings(db: Session) -> Iterable[Sighting]:
                 yield member_id, None, name, seen
 
 
+def teamgit_sightings(db: Session) -> Iterable[Sighting]:
+    """Penulis setiap commit di staging (DIG-27)."""
+    rows = db.execute(
+        select(StagingCommit.author_email, StagingCommit.author_name, StagingCommit.committed_at)
+    )
+    for email, name, seen in rows:
+        # Sebagian orang mengisi user.name dengan alamat surelnya.
+        yield email, None, mask_emails_in_text(name), seen
+
+
 COLLECTORS: dict[IdentitySource, Callable[[Session], Iterable[Sighting]]] = {
     IdentitySource.TRELLO: trello_sightings,
+    IdentitySource.TEAMGIT: teamgit_sightings,
 }
 
 

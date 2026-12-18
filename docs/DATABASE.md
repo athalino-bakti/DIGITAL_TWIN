@@ -21,6 +21,7 @@ punya indeks:
 | Process map dan ekspor XES | `event_log (case_id, event_time)`, `(project_id, event_time)` | indeks gabungan |
 | Pembentukan ulang event log | `event_log (source, source_ref)` | indeks gabungan |
 | Riwayat kartu Trello | `staging_trello_action (card_id, action_date)` | indeks gabungan |
+| Riwayat commit TeamGit | `staging_commit (task_code)`, `(project_id, committed_at)` | indeks tunggal dan gabungan |
 | Staging Project Plan per impor | `staging_project_plan (import_job_id, row_number)` | indeks gabungan |
 | Laporan kualitas per impor | `data_quality_result (job_id, source, rule_id)`, `rejected_row (job_id, level)` | indeks gabungan |
 | Jejak audit per entitas | `audit_log (entity, entity_id, occurred_at)` | indeks gabungan |
@@ -28,7 +29,7 @@ punya indeks:
 
 ### Foreign key tanpa indeks
 
-PostgreSQL tidak membuat indeks otomatis untuk kolom foreign key. Ada tujuh kolom FK yang
+PostgreSQL tidak membuat indeks otomatis untuk kolom foreign key. Ada delapan kolom FK yang
 sengaja dibiarkan tanpa indeks:
 
 | Tabel | Kolom | Alasan |
@@ -37,6 +38,7 @@ sengaja dibiarkan tanpa indeks:
 | `event_log` | `resource_id` | Event log dibaca per case atau per proyek. Kolom ini hanya diperiksa saat data anggota dihapus (`ON DELETE SET NULL`), yang jarang karena anggota yang punya penugasan tidak bisa dihapus. |
 | `resource_alias` | `mapped_by_user_id` | Hanya diperiksa saat akun dihapus. |
 | `role_permission` | `permission_code` | Tabel referensi berisi puluhan baris. |
+| `staging_commit` | `import_job_id` | Commit dibaca per repositori atau proyek. Alasannya sama dengan `staging_trello_action` (`ON DELETE SET NULL`). |
 | `staging_trello_action` | `import_job_id` | Staging dibaca per kartu. Kolom ini hanya diperiksa saat job impor dihapus (`ON DELETE SET NULL`), dan aplikasi tidak menghapus job impor. |
 | `task_manual_change` | `changed_by` | Hanya diperiksa saat akun dihapus. |
 | `user_app_role` | `role_code` | Tabel kecil; kunci utama `(user_id, role_code)` sudah dipakai untuk mencari peran pengguna. |

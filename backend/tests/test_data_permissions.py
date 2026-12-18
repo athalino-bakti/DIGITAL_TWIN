@@ -85,6 +85,7 @@ EXPECTED = {
     ("DELETE", "/resource-aliases/{alias_id}"): Perm.MASTER_DATA_WRITE,
     # Unggah Project Plan ke staging (DIG-25), sama dengan impor lain.
     ("POST", "/imports/project-plan"): Perm.IMPORT_RUN,
+    ("POST", "/imports/teamgit"): Perm.IMPORT_RUN,
     # ETL staging ke tabel final (DIG-134).
     ("POST", "/etl/run"): Perm.IMPORT_RUN,
     # Jejak audit (DIG-222): bagian traceability laporan kualitas data.
@@ -232,6 +233,8 @@ CASES = [
     ("anggota_tim", "post", "/imports/project-plan", {}, False),
     ("kaur_asman", "post", "/imports/project-plan", {}, False),
     ("admin_data", "post", "/imports/project-plan", {}, True),
+    ("system_analyst", "post", "/imports/teamgit", {}, False),
+    ("admin_data", "post", "/imports/teamgit", {}, True),
     # DIG-153: task saya untuk semua yang punya beban sendiri; mencatat hanya anggota tim.
     ("admin_data", "get", "/my-tasks", None, False),
     ("anggota_tim", "get", "/my-tasks", None, True),
