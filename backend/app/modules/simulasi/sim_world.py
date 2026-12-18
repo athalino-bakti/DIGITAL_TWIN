@@ -125,6 +125,27 @@ class Assist:
     resource_id: str
 
 
+@dataclass(frozen=True)
+class HeldBy:
+    """Task yang sedang dipegang `resource_id` karena diambilnya dari pool selama simulasi, jadi
+    bukan penugasannya di snapshot dan baru diketahui penjadwal. `project_id` None berarti task
+    proyek mana pun."""
+
+    resource_id: str
+    project_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Handover:
+    """Mulai `on`, task `held` pindah ke `to_resource_id` (None: kembali ke pool). Dengan
+    `return_on`, task yang belum selesai kembali ke pemegang semula mulai tanggal itu."""
+
+    on: date
+    held: HeldBy
+    to_resource_id: str | None = None
+    return_on: date | None = None
+
+
 @dataclass
 class SimTask:
     task_id: str
@@ -302,6 +323,8 @@ class SimWorld:
     absences: list[Absence]
     items: list[NonProjectItem]
     mentoring: list[Mentoring] = field(default_factory=list)
+    # Pengalihan task pool yang dipegang anggota yang tidak hadir, pindah, atau keluar.
+    handovers: list[Handover] = field(default_factory=list)
     # assignment_id D-07 -> task_id, untuk parameter rotasi yang menunjuk penugasan.
     assignment_tasks: dict[str, str] = field(default_factory=dict)
     # task_id -> anggota penugasan terakhir, termasuk yang sudah dilepas (pemilik task selesai).

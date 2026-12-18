@@ -29,6 +29,8 @@ export interface ReplicationInfo {
 
 export interface SimulationRunRequest {
   mode: RunMode;
+  /** Disimpan hanya oleh run_and_save. */
+  name?: string | null;
   parameters?: Record<string, unknown> | null;
   replication?: ReplicationOptions | null;
   start_date?: string | null;

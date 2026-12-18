@@ -17,8 +17,9 @@ Perubahan pada salinan baseline per situasi (rincian di docs/SIMULATION_ENGINE.m
   menunggu selama periode tersebut.
 - New Member: anggota baru yang kapasitasnya naik linier selama onboarding dan dapat mengambil
   task belum mulai di perannya; mentor dari resolusi (opsional).
-- Rotation / Withdrawal: penugasan di proyek asal dilepas mulai tanggal pindah; anggota
-  menambah kapasitas proyek tujuan, atau keluar dari tim dan melepas semua task-nya.
+- Rotation / Withdrawal: penugasan di proyek asal, beserta task pool proyek itu yang sedang
+  dipegangnya, dilepas mulai tanggal pindah; anggota menambah kapasitas proyek tujuan, atau
+  keluar dari tim dan melepas semua task-nya.
 - Task Overrun: estimasi diganti estimasi revisi dan sisa pekerjaan diganti sisa yang diisi.
 - Task Blocker: task ditahan selama hari blokir sejak siap dikerjakan; pemiliknya beralih ke
   task independen.
@@ -60,6 +61,8 @@ from app.modules.simulasi.scenario_params import (
 from app.modules.simulasi.sim_world import (
     MENTOR_GAIN,
     Absence,
+    Handover,
+    HeldBy,
     Help,
     Mentoring,
     NonProjectItem,
@@ -237,6 +240,7 @@ def member_rotation(w: SimWorld, p: MemberRotationParams, out: AppliedScenario) 
             t for t in w.tasks.values() if t.owner == resource.resource_id and w.schedulable(t)
         ]
         _release(released, resource.resource_id, p.transfer_date, out, w)
+        w.handovers.append(Handover(p.transfer_date, HeldBy(resource.resource_id)))
         out.notes.append(
             f"{resource.resource_id} keluar dari tim mulai {p.transfer_date.isoformat()}; "
             f"{len(released)} task-nya dilepas dan dapat diambil anggota lain dengan peran sama."
@@ -258,6 +262,9 @@ def member_rotation(w: SimWorld, p: MemberRotationParams, out: AppliedScenario) 
             and t.project_id == p.origin_project_id
             and w.schedulable(t)
         ]
+        w.handovers.append(
+            Handover(p.transfer_date, HeldBy(resource.resource_id, p.origin_project_id))
+        )
     _release(released, resource.resource_id, p.transfer_date, out, w)
     resource.excluded_projects[p.origin_project_id] = p.transfer_date
     resource.helps = Help(p.transfer_date, p.destination_project_id)

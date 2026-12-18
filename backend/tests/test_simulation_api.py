@@ -212,6 +212,31 @@ class TestSimulationApi:
         assert saved["status"] == "saved"
         assert saved["parameters"]["task_id"] == params["task_id"]
 
+    def test_run_and_save_of_a_duplicate_saves_its_new_name(self, client, baseline):
+        params = active_overrun(baseline)
+        source = create(client, parameters=params)
+        copy = client.post(f"{SCENARIOS}/{source['scenario_id']}/duplicate", json={}).json()
+        changed = {**params, "revised_days": params["revised_days"] + 2}
+        changed["remaining_days"] = changed["revised_days"]
+        url = f"{SCENARIOS}/{copy['scenario_id']}"
+
+        preview = run(client, copy["scenario_id"], name="Tidak disimpan", parameters=changed)
+        assert preview.status_code == 200, preview.text
+        assert client.get(url).json()["name"] == copy["name"]
+
+        response = run(
+            client, copy["scenario_id"], mode="run_and_save", name="P01 B", parameters=changed
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["scenario"]["name"] == "P01 B"
+        saved = client.get(url).json()
+        assert (saved["name"], saved["status"]) == ("P01 B", "saved")
+        assert saved["parameters"]["revised_days"] == changed["revised_days"]
+        assert client.get(f"{url}/result").json()["scenario"]["name"] == "P01 B"
+        original = client.get(f"{SCENARIOS}/{source['scenario_id']}").json()
+        assert (original["name"], original["parameters"]) == (source["name"], source["parameters"])
+
     def test_invalid_parameters_stop_the_run_and_change_nothing(self, client, baseline):
         scenario = create(client, parameters=active_overrun(baseline))
         url = f"{SCENARIOS}/{scenario['scenario_id']}"
