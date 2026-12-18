@@ -6,7 +6,7 @@ const task = (over: Partial<Task>): Task => ({
   task_id: 'TSK-0001', project_id: 'PRJ-001', project_name: 'Alpha', feature_name: 'Login', task_name: 'Task',
   required_role_id: 'ROL-01', complexity_id: 'CPX-01', priority_rank: 1, estimated_days: 1, phase: 'development',
   planned_start: '2026-11-01', planned_finish: '2026-11-02', actual_start: null, actual_finish: null,
-  status: 'not_started', qa_reject_count: 0, dod_fulfilled: false, ...over,
+  status: 'not_started', qa_reject_count: 0, dod_fulfilled: false, story_points: null, ...over,
 });
 
 describe('groupBacklog', () => {

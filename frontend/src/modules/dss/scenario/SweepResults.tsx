@@ -247,7 +247,8 @@ export function SweepResults({
       <div className="sd-ranking-note">
         <p className="sd-muted">
           Skor dihitung berdasarkan kriteria yang berlaku
-          pada masing-masing kandidat.
+          pada masing-masing kandidat. Skor ditampilkan dengan tiga desimal;
+          peringkat mengikuti hasil backend, bukan pembulatan tampilan.
           Rekomendasi mendukung keputusan,
           bukan menggantikannya.
         </p>

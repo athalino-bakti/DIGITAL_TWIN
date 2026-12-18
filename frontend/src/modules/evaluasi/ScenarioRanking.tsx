@@ -117,7 +117,7 @@ export function ScenarioRanking({
 
       <p className="eval-kpi-note">
         Peringkat ditentukan berdasarkan status, bobot, dan
-        besarnya perubahan KPI pada skenario terpilih.
+        besarnya perubahan KPI pada skenario terpilih, termasuk RLI agregat yang digunakan backend.
       </p>
     </section>
   );

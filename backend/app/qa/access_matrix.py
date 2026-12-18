@@ -38,6 +38,9 @@ ANY_OF: dict[tuple[str, str], frozenset[Perm]] = {
     ("GET", "/api/v1/digital-twin/workload-heatmap"): frozenset(
         {Perm.WORKLOAD_READ_ALL, Perm.WORKLOAD_READ_OWN}
     ),
+    ("GET", "/api/v1/digital-twin/workload-heatmap/{resource_id}/{week_start}"): frozenset(
+        {Perm.WORKLOAD_READ_ALL, Perm.WORKLOAD_READ_OWN}
+    ),
 }
 
 

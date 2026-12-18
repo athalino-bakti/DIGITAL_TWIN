@@ -1,4 +1,4 @@
-import { createBrowserRouter, Link, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Link, Navigate, useLocation } from 'react-router-dom';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from './RequireAuth';
 import { HomeRedirect, RequirePermission } from './RequirePermission';
@@ -8,9 +8,13 @@ import { DataPage } from '../modules/data/DataPage';
 import { DigitalTwinPage } from '../modules/digital-twin/DigitalTwinPage';
 import { SimulasiPage } from '../modules/simulasi/SimulasiPage';
 import { EvaluasiPage } from '../modules/evaluasi/EvaluasiPage';
-import { SimulationResultPage } from '../modules/simulasi/SimulationResultPage';
 import { DssPage } from '../modules/dss/DssPage';
 import { ReportingPage } from '../modules/reporting/ReportingPage';
+
+function SimulationWorkspaceRoute() {
+  const location = useLocation();
+  return <SimulasiPage key={location.key} />;
+}
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -41,8 +45,8 @@ export const router = createBrowserRouter([
           {
             element: <RequirePermission permission={PERM.baselineRead} />,
             children: [
-              { path: 'simulasi/:scenarioId?', element: <SimulasiPage /> },
-              { path: 'simulasi/:scenarioId/result', element: <SimulationResultPage /> },
+              { path: 'simulasi/:scenarioId?', element: <SimulationWorkspaceRoute /> },
+              { path: 'simulasi/:scenarioId/result', element: <SimulationWorkspaceRoute /> },
               { path: 'evaluasi', element: <EvaluasiPage /> },
               { path: 'dss', element: <DssPage /> },
               { path: 'laporan', element: <ReportingPage /> },

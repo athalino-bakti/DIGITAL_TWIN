@@ -3,6 +3,7 @@ import { ApiError, isApiUnreachable } from '../../../shared/api/client';
 import { listProjects, type Project } from '../../data/projects/api';
 import { getDependencyGraph, TASK_STATUS_LABEL, type DependencyGraph, type DependencyNode } from './api';
 import { clip, connectedIds, DEFAULT_SIZE, edgePath, layoutGraph } from './layout';
+import { actualLabel, peopleLabel, planLabel } from './node';
 
 type Status = { state: 'loading' } | { state: 'ready' } | { state: 'error'; message: string };
 
@@ -17,8 +18,8 @@ function parseDelay(text: string): number | undefined {
   return Number.isFinite(value) && value >= 0 && value <= MAX_DELAY ? value : undefined;
 }
 
-function describeNode(node: DependencyNode, focused: boolean): string {
-  const parts = [`${node.task_id} ${node.task_name}`, TASK_STATUS_LABEL[node.status] ?? node.status, `estimasi ${days.format(node.estimated_days)} hari`];
+function describeNode(node: DependencyNode, focused: boolean, year: string): string {
+  const parts = [`${node.task_id} ${node.task_name}`, TASK_STATUS_LABEL[node.status] ?? node.status, `rencana ${planLabel(node, year)}`, `aktual ${actualLabel(node, year)}`, node.assignees.join(' dan ') || 'belum ada pelaksana', `kompleksitas ${node.complexity_name}`, `estimasi ${days.format(node.estimated_days)} hari`];
   if (node.is_critical) parts.push('di jalur kritis');
   if (node.is_late) parts.push(`terlambat ${node.delay_working_days} hari kerja`);
   if (node.impact_days !== null) parts.push(`terdampak ${days.format(node.impact_days)} hari kerja`);
@@ -97,6 +98,8 @@ export function DependencyPanel() {
   };
 
   const { nodeWidth, nodeHeight } = DEFAULT_SIZE;
+  const year = data?.as_of.slice(0, 4) ?? '';
+  const neighbours = (ids: string[]) => ids.length === 0 ? 'Tidak ada' : ids.map((id) => `${id} ${byId.get(id)?.task_name ?? ''}`).join(', ');
 
   return (
     <section className="module-panel" aria-labelledby="dependency-title">
@@ -178,7 +181,7 @@ export function DependencyPanel() {
                 const impacted = focus !== null && node.impact_days !== null;
                 const tag = impacted ? `+${days.format(node.impact_days ?? 0)} hr` : node.is_late ? (node.delay_working_days > 0 ? `telat ${node.delay_working_days} hr` : 'telat') : node.is_critical ? 'kritis' : '';
                 const classes = ['dep-node', node.is_critical && 'is-critical', node.is_late && 'is-late', selected && 'is-selected', impacted && 'is-impacted', (node.status === 'done' || node.status === 'dropped') && 'is-closed'].filter(Boolean).join(' ');
-                const text = describeNode(node, selected);
+                const text = describeNode(node, selected, year);
                 return (
                   <g key={node.task_id} className={classes} transform={`translate(${point.x} ${point.y})`} role="button" tabIndex={0} aria-pressed={selected} aria-label={text} onClick={() => choose(selected ? null : node.task_id)} onKeyDown={(event) => onNodeKey(event, node.task_id)}>
                     <title>{text}</title>
@@ -186,7 +189,13 @@ export function DependencyPanel() {
                     {node.is_late && <rect className="dep-late-mark" x="0" y="6" width="4" height={nodeHeight - 12} rx="2" />}
                     <text className="dep-id" x="12" y="18">{node.task_id}</text>
                     {tag && <text className="dep-tag" x={nodeWidth - 10} y="18" textAnchor="end">{tag}</text>}
-                    <text className="dep-name" x="12" y="34">{clip(node.task_name, 27)}</text>
+                    <text className="dep-name" x="12" y="37">{clip(node.task_name, 33)}</text>
+                    <text className="dep-meta" x="12" y="56">Rencana {planLabel(node, year)}</text>
+                    <text className="dep-meta" x="12" y="72">Aktual {actualLabel(node, year)}</text>
+                    <text className="dep-meta" x="12" y="88">{clip(peopleLabel(node.assignees), 36)}</text>
+                    <circle className={`dep-dot dot-${node.status}`} cx="16" cy="103" r="4" />
+                    <text className="dep-meta dep-status" x="25" y="107">{TASK_STATUS_LABEL[node.status] ?? node.status}</text>
+                    <text className="dep-meta" x={nodeWidth - 10} y="107" textAnchor="end">{node.complexity_name} · {days.format(node.estimated_days)} hr{node.story_points !== null && ` · ${node.story_points} SP`}</text>
                   </g>
                 );
               })}
@@ -224,6 +233,17 @@ export function DependencyPanel() {
                   </div>
                   <button type="button" className="button button-ghost" onClick={() => choose(null)}>Batalkan pilihan</button>
                 </div>
+                <dl className="heatmap-detail-list">
+                  <div><dt>Rencana</dt><dd>{planLabel(focusNode, year)}</dd></div>
+                  <div><dt>Aktual</dt><dd>{actualLabel(focusNode, year)}</dd></div>
+                  <div><dt>Pelaksana</dt><dd>{focusNode.assignees.join(', ') || 'Belum ada'}</dd></div>
+                  <div><dt>Peran dibutuhkan</dt><dd>{focusNode.required_role_id}</dd></div>
+                  <div><dt>Fitur</dt><dd>{focusNode.feature_name}</dd></div>
+                  <div><dt>Kompleksitas</dt><dd>{focusNode.complexity_name}</dd></div>
+                  <div><dt>Story point</dt><dd>{focusNode.story_points ?? 'Belum diisi'}</dd></div>
+                  <div><dt>Menunggu task</dt><dd>{neighbours(links.filter((link) => link.to === focusNode.task_id).map((link) => link.from))}</dd></div>
+                  <div><dt>Ditunggu task</dt><dd>{neighbours(links.filter((link) => link.from === focusNode.task_id).map((link) => link.to))}</dd></div>
+                </dl>
                 <label className="field dep-delay">
                   <span>Keterlambatan yang dirambatkan (hari kerja)</span>
                   <input type="number" inputMode="decimal" min="0" max={MAX_DELAY} step="0.5" value={delayText} placeholder={String(focusNode.delay_working_days)} aria-invalid={delayInvalid} aria-describedby="dependency-delay-help" onChange={(event) => setDelayText(event.target.value)} />

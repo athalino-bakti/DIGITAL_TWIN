@@ -49,6 +49,8 @@ function errorMessage(error: unknown): string {
 
 export function ScenarioDssPanel() {
   const [scenarios, setScenarios] = useState<DssScenario[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const [loadingScenarios, setLoadingScenarios] = useState(true);
@@ -231,12 +233,14 @@ const betterCandidates = currentScore == null
         candidate.score > currentScore,
     ).length ?? 0;
 
+  const showResult = !!selected && !editing && !loadingScenarios && !listError;
+
   return (
     <section
-      className="module-panel sd-panel"
+      className={`sd-panel ${showResult ? `sd-workspace ${expanded ? "sd-expanded" : ""}` : "module-panel"}`}
       aria-label="Rekomendasi per skenario"
     >
-      <div className="panel-heading panel-heading-wrap">
+      {!showResult && <div className="panel-heading panel-heading-wrap">
         <div>
           <h2>Rekomendasi per skenario</h2>
 
@@ -254,7 +258,7 @@ const betterCandidates = currentScore == null
         >
           Muat ulang
         </Button>
-      </div>
+      </div>}
 
       <div className="sd-body">
         {notice && (
@@ -294,7 +298,7 @@ const betterCandidates = currentScore == null
           !listError &&
           scenarios.length > 0 && (
             <>
-              <div className="sd-selector">
+              {!showResult && <div className="sd-selector">
                 <label
                   className="sd-field"
                   htmlFor="dss-scenario"
@@ -306,6 +310,8 @@ const betterCandidates = currentScore == null
                     value={selectedId ?? ''}
                     disabled={restarting}
                     onChange={event => {
+                      setEditing(false);
+                      setExpanded(false);
                       setNotice(null);
                       setLoad({ state: 'loading' });
 
@@ -337,18 +343,15 @@ const betterCandidates = currentScore == null
                   Hanya skenario dengan hasil simulasi
                   tersimpan yang ditampilkan.
                 </p>
-              </div>
+                {editing && selected && <Button onClick={() => setEditing(false)}>Lihat hasil</Button>}
+              </div>}
 
-              {!selected && (
-                <EmptyState
-                  title="Pilih skenario"
-                  text="Pilih salah satu skenario untuk melihat hasil analisis dan alternatif keputusan."
-                />
-              )}
-
-              {selected && (
+              {showResult && selected && (
                 <>
-                  <div className="sd-scenario-info">
+                  <aside className="module-panel sd-summary" hidden={expanded}>
+                    <h3>Skenario terpilih</h3>
+                    <strong>{selected.scenario.name}</strong>
+                    <div className="sd-scenario-info">
                     <dl className="sd-meta">
                       <div>
                         <dt>Situasi keputusan</dt>
@@ -386,7 +389,18 @@ const betterCandidates = currentScore == null
                         </dd>
                       </div>
                     </dl>
-                  </div>
+                    </div>
+                  </aside>
+                  <div className="module-panel sd-result">
+                    <div className="panel-heading panel-heading-wrap">
+                      <h2>Hasil rekomendasi</h2>
+                      <div className="sd-result-tools">
+                        <Button variant="outline" size="sm" disabled={restarting} onClick={() => setEditing(true)}>Ganti skenario</Button>
+                        <Button variant="outline" size="sm" onClick={() => setExpanded(v => !v)}>{expanded ? 'Tampilkan ringkasan' : 'Perluas hasil'}</Button>
+                        <Button variant="outline" size="sm" disabled={restarting} onClick={refreshAll}>Muat ulang</Button>
+                      </div>
+                    </div>
+                    <div className="sd-result-body">
 
                   {load.state === 'loading' && (
                     <p className="sd-muted" role="status">
@@ -564,6 +578,8 @@ const betterCandidates = currentScore == null
                       </Button>
                     </div>
                   )}
+                    </div>
+                  </div>
                 </>
               )}
             </>

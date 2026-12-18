@@ -272,3 +272,9 @@
   gap: 10px;
   cursor: pointer;
 }
+
+/* Compact form rhythm without reducing control hit areas. */
+.sim-form .form-grid { gap: 12px 16px; }
+.sim-form .sim-subform { padding: 12px; margin: 2px 0; gap: 12px; }
+.sim-form .sim-array-item { padding: 12px; margin-bottom: 8px; }
+.sim-form .sim-array-heading { margin-bottom: 8px; }

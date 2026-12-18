@@ -52,12 +52,59 @@ def test_source_that_caught_up_closes_the_change():
 def test_mixed_fields_and_types():
     pending = {"status": change("status", "blocked")}
     result = merge_task_import(
-        {"status": TaskStatus.BLOCKED, "actual_finish": None, "dod_fulfilled": False},
-        {"status": "done", "actual_finish": date(2026, 3, 9), "dod_fulfilled": False},
+        {"status": TaskStatus.BLOCKED, "actual_finish": None, "priority_rank": 2},
+        {"status": "done", "actual_finish": date(2026, 3, 9), "priority_rank": 1},
         pending,
     )
-    assert result.updates == {"actual_finish": date(2026, 3, 9)}
-    assert [c.field for c in result.conflicts] == ["status"]
+    # actual_finish tidak boleh masuk selagi status blocked dipertahankan: task belum selesai
+    # tidak boleh punya tanggal selesai. Kolom di luar kelompok status tetap ditimpa.
+    assert result.updates == {"priority_rank": 1}
+    assert [(c.field, c.held_with) for c in result.conflicts] == [
+        ("status", None),
+        ("actual_finish", "status"),
+    ]
+
+
+def test_manual_start_holds_imported_finish_and_status():
+    """Mulai manual 10 Nov + selesai impor 4 Nov melanggar ck_tasks_actual_finish_after_start."""
+    pending = {"actual_start": change("actual_start", "2026-11-10")}
+    result = merge_task_import(
+        {"status": "in_progress", "actual_start": date(2026, 11, 10), "actual_finish": None},
+        {"status": "done", "actual_start": date(2026, 11, 2), "actual_finish": date(2026, 11, 4)},
+        pending,
+    )
+    assert result.updates == {}
+    held = [(c.field, c.held_with, c.change.field) for c in result.conflicts]
+    assert held == [
+        ("actual_start", None, "actual_start"),
+        ("status", "actual_start", "actual_start"),
+        ("actual_finish", "actual_start", "actual_start"),
+    ]
+
+
+def test_caught_up_status_does_not_hold_the_group():
+    pending = {"status": change("status", "done", ids=(5,))}
+    result = merge_task_import(
+        {"status": "done", "actual_finish": date(2026, 11, 4)},
+        {"status": "done", "actual_finish": date(2026, 11, 5)},
+        pending,
+    )
+    assert (result.updates, result.conflicts, result.caught_up) == (
+        {"actual_finish": date(2026, 11, 5)},
+        [],
+        [5],
+    )
+
+
+def test_conflict_outside_the_group_does_not_hold_status():
+    pending = {"priority_rank": change("priority_rank", "1")}
+    result = merge_task_import(
+        {"priority_rank": 1, "status": "in_progress"},
+        {"priority_rank": 3, "status": "in_qa"},
+        pending,
+    )
+    assert result.updates == {"status": "in_qa"}
+    assert [c.field for c in result.conflicts] == ["priority_rank"]
 
 
 def test_columns_only_in_incoming_are_passed_through():

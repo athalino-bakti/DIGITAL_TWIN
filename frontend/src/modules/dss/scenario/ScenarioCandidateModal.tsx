@@ -445,13 +445,13 @@ function CriterionFacts({
 
       if (overloaded !== null) {
         lines.push(
-          `Periode kelebihan beban: ${formatNumber(overloaded, 0)} minggu.`,
+          `Perubahan periode kelebihan beban anggota kandidat: ${formatNumber(overloaded, 0)} minggu.`,
         );
       }
 
       if (peakRli !== null) {
         lines.push(
-          `RLI tertinggi: ${formatNumber(peakRli, 3)}.`,
+          `Perubahan RLI puncak anggota kandidat: ${formatNumber(peakRli, 3)}.`,
         );
       }
 
@@ -533,6 +533,10 @@ function ActionCard({
     item => item.role_id === resource?.primary_role_id,
   );
 
+  const secondaryRoles = (resource?.secondary_role_ids ?? '').split(';')
+    .map(id => id.trim()).filter(Boolean)
+    .map(id => baseline?.roles.find(item => item.role_id === id)?.role_name ?? id);
+
   const isReassignment =
     taskIds.length > 0 && target !== null;
 
@@ -585,8 +589,11 @@ function ActionCard({
 
               {role && (
                 <dd className="sd-muted">
-                  {role.role_name}
+                  Peran utama: {role.role_name}
                 </dd>
+              )}
+              {secondaryRoles.length > 0 && (
+                <dd className="sd-muted">Peran sekunder: {secondaryRoles.join(', ')}</dd>
               )}
             </div>
 
@@ -641,6 +648,9 @@ function KpiImpact({
   const visible = showAll
     ? items
     : items.filter(item => item.status !== 'same');
+
+  const aggregateRli = visible.filter(item => item.key === 'resource_load_index');
+  const mainItems = visible.filter(item => item.key !== 'resource_load_index');
 
   const hasMedian = items.some(
     item => item.basis === 'median',
@@ -739,7 +749,7 @@ function KpiImpact({
             </thead>
 
             <tbody>
-              {visible.map(item => (
+              {mainItems.map(item => (
                 <tr key={item.key}>
                   <td>
                     <div className="sd-kpi-name">
@@ -773,8 +783,29 @@ function KpiImpact({
                 </tr>
               ))}
             </tbody>
+            {aggregateRli.length > 0 && (
+              <tbody>
+                <tr><th colSpan={5}>Indikator agregat untuk penilaian DSS</th></tr>
+                {aggregateRli.map(item => (
+                  <tr key={item.key}>
+                    <td>RLI maksimum seluruh anggota {item.basis === 'median' && <small>(P50)</small>}</td>
+                    <td className="num">{formatValue(item, item.baseline)}</td>
+                    <td className="num">{formatValue(item, item.scenario)}</td>
+                    <td className="num">{formatDelta(item)}</td>
+                    <td><span className={`sd-kpi-status sd-kpi-status--${item.status}`}>{STATUS_LABEL[item.status]}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            )}
           </table>
         </div>
+      )}
+
+      {items.some(item => item.key === 'resource_load_index') && (
+        <p className="sd-muted">
+          Ringkasan status mencakup seluruh KPI backend, termasuk RLI agregat.
+          RLI agregat bukan RLI individual kandidat; perubahan beban kandidat tersedia pada rincian penilaian jika datanya tersedia.
+        </p>
       )}
 
       {!showAll && same > 0 && (

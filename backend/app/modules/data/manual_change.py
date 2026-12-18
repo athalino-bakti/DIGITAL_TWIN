@@ -8,7 +8,11 @@ task dengan perubahan yang masih terbuka (`open_changes`):
 - kolom tanpa perubahan manual yang terbuka: impor menimpa seperti biasa;
 - nilai impor sama dengan nilai sekarang: sumber sudah menyusul, perubahan ditutup `caught_up`;
 - nilai impor berbeda: kolom itu tidak ditimpa dan dilaporkan sebagai konflik, untuk
-  dikonfirmasi System Analyst (`kept` atau `import_taken`).
+  dikonfirmasi System Analyst (`kept` atau `import_taken`);
+- status, `actual_start`, `actual_finish`, dan `dod_fulfilled` saling terkait (aturan
+  `check_task_status_rules` dan CHECK tanggal di D-05). Bila salah satunya konflik, kolom lain
+  di kelompok itu juga ditahan, supaya nilai aplikasi dan nilai impor tidak tercampur menjadi
+  kombinasi yang tidak valid, misalnya mulai manual 10 Nov dengan selesai impor 4 Nov.
 
 Usulan desain dan pertanyaan terbuka untuk DIG-134 ada di komentar Jira DIG-162.
 """
@@ -122,14 +126,22 @@ def open_changes(db: Session, task_ids: Iterable[str]) -> dict[str, dict[str, Op
     return result
 
 
+STATUS_GROUP = ("status", "actual_start", "actual_finish", "dod_fulfilled")
+
+
 @dataclass(frozen=True)
 class ImportConflict:
-    """Kolom yang tidak ditimpa impor karena sudah diubah dari aplikasi."""
+    """Kolom yang tidak ditimpa impor karena sudah diubah dari aplikasi.
+
+    `held_with` terisi bila kolom ini sendiri tidak diubah dari aplikasi, tetapi ditahan karena
+    kolom lain di `STATUS_GROUP` konflik.
+    """
 
     field: str
     current: str | None
     incoming: str | None
     change: OpenChange
+    held_with: str | None = None
 
 
 @dataclass
@@ -158,6 +170,15 @@ def merge_task_import(
         else:
             result.conflicts.append(
                 ImportConflict(name, to_text(current.get(name)), to_text(value), change)
+            )
+    trigger = next((c for c in result.conflicts if c.field in STATUS_GROUP), None)
+    if trigger is not None:
+        for name in [n for n in result.updates if n in STATUS_GROUP]:
+            value = result.updates.pop(name)
+            result.conflicts.append(
+                ImportConflict(
+                    name, to_text(current.get(name)), to_text(value), trigger.change, trigger.field
+                )
             )
     return result
 

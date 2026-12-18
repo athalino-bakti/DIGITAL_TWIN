@@ -10,6 +10,13 @@ export type DependencyNode = {
   estimated_days: number;
   planned_start: string;
   planned_finish: string;
+  actual_start: string | null;
+  actual_finish: string | null;
+  required_role_id: string;
+  complexity_id: string;
+  complexity_name: string;
+  story_points: number | null;
+  assignees: string[];
   earliest_start: number;
   earliest_finish: number;
   latest_start: number;

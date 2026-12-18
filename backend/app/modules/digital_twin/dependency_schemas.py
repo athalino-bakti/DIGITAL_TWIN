@@ -16,6 +16,13 @@ class DependencyNode(BaseModel):
     estimated_days: float
     planned_start: date
     planned_finish: date
+    actual_start: date | None
+    actual_finish: date | None
+    required_role_id: str
+    complexity_id: str
+    complexity_name: str
+    story_points: int | None
+    assignees: list[str] = Field(description="Nama pelaksana aktif (released_date kosong)")
     earliest_start: float = Field(description="Hari kerja ke- sejak awal proyek (CPM)")
     earliest_finish: float
     latest_start: float

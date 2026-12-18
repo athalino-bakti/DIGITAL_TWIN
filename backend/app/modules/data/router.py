@@ -16,6 +16,7 @@ from app.modules.data.enums import (
     ROLE_ID_PATTERN,
     ProjectStatus,
 )
+from app.modules.data.mandays_service import ComplexityMandays, compare_mandays
 from app.modules.data.schemas import (
     AvailabilityCreate,
     AvailabilityRead,
@@ -66,6 +67,11 @@ router.include_router(quality_router)
 from app.modules.data.audit_router import router as audit_router  # noqa: E402
 
 router.include_router(audit_router)
+
+# ETL staging ke tabel final (DIG-29) juga di modul terpisah.
+from app.modules.data.etl_router import router as etl_router  # noqa: E402
+
+router.include_router(etl_router)
 
 # Ekspor 11 CSV final sources untuk tWinner (DIG-193) juga di modul terpisah.
 from app.modules.data.final_sources_export import router as final_sources_router  # noqa: E402
@@ -196,6 +202,19 @@ def delete_project(db: Db, project_id: ProjectIdPath) -> Response:
 def list_complexity_levels(db: Db) -> list[ComplexityRead]:
     """Urut dari level tersulit, beserta jumlah task yang memakai tiap level."""
     return service.list_complexity_levels(db)
+
+
+@router.get(
+    "/complexity-levels/mandays",
+    dependencies=MASTER_READ,
+    response_model=list[ComplexityMandays],
+    summary="Bandingkan rentang hari D-04 dengan mandays estimasi dan aktual task (DIG-237)",
+)
+def complexity_mandays(
+    db: Db, project_id: Annotated[str | None, Query(pattern=PROJECT_ID_PATTERN)] = None
+) -> list[ComplexityMandays]:
+    """Hanya angka gabungan per level, tanpa nama task atau anggota."""
+    return compare_mandays(db, project_id)
 
 
 @router.patch(
