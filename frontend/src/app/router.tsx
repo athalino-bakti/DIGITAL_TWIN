@@ -10,6 +10,7 @@ import { SimulasiPage } from '../modules/simulasi/SimulasiPage';
 import { EvaluasiPage } from '../modules/evaluasi/EvaluasiPage';
 import { DssPage } from '../modules/dss/DssPage';
 import { ReportingPage } from '../modules/reporting/ReportingPage';
+import { UsersPage } from '../modules/users/UsersPage';
 
 function SimulationWorkspaceRoute() {
   const location = useLocation();
@@ -51,6 +52,11 @@ export const router = createBrowserRouter([
               { path: 'dss', element: <DssPage /> },
               { path: 'laporan', element: <ReportingPage /> },
             ],
+          },
+          {
+            // Kelola akun (DIG-243): hanya Admin IT.
+            element: <RequirePermission permission={PERM.userManage} />,
+            children: [{ path: 'pengguna', element: <UsersPage /> }],
           },
           { path: '*', element: <section className="empty-state"><h2>Halaman tidak ditemukan</h2><Link to="/">Kembali ke halaman awal</Link></section> },
         ],

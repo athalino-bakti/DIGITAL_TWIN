@@ -1,4 +1,4 @@
-"""Buat akun pengguna dari terminal (belum ada halaman kelola user sampai RBAC DIG-18).
+"""Buat akun pengguna dari terminal. Admin IT juga bisa memakai halaman Kelola user (DIG-243).
 
 Dari folder backend:
     python -m app.modules.auth.create_user --username bagas --full-name "Bagas Haris Saputro"
@@ -21,8 +21,7 @@ import app.modules.data.models  # noqa: F401
 from app.db.session import SessionLocal
 from app.modules.auth.models import USERNAME_PATTERN, AppUser
 from app.modules.auth.security import hash_password
-
-MIN_PASSWORD_LENGTH = 8
+from app.modules.auth.user_schemas import MIN_PASSWORD_LENGTH
 
 
 def main(argv: list[str] | None = None) -> int:
