@@ -4,7 +4,7 @@ Jira: DIG-121 (story DIG-27). Tabel internal J&C (DATA_CONTRACT 7.2), bukan bagi
 D-11. Hak `jc_app` mengikuti default privileges migrasi 0014; `twinner_reader` tidak diberi akses.
 
 Revision ID: 0036
-Revises: 0034
+Revises: 0035
 """
 
 from typing import Sequence, Union
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0036"
-down_revision: Union[str, Sequence[str], None] = "0034"
+down_revision: Union[str, Sequence[str], None] = "0035"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
