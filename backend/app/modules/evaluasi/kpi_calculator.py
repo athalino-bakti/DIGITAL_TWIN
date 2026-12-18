@@ -19,7 +19,9 @@ Penerjemahan rumus ke data simulasi (asumsi untuk ditinjau bersama PuTI):
   berbeda hanya tanggalnya: jendela task adalah hari pertama sampai terakhir anggota
   mengerjakannya menurut simulasi, bukan rencana atau realisasi D-05. Item D-08 memakai jendela
   dan bobotnya sendiri (tipe, severity, hotfix); perbaikan bug skenario (Critical Bug) adalah
-  tiket ber-severity bug itu. RLI hanya dihitung untuk minggu yang anggota punya hari kerja.
+  tiket ber-severity bug itu. Task yang dialihkan hanya membebani pemegangnya selama ia
+  memegangnya. Bimbingan anggota baru membebani mentor sebesar bagian waktunya pada hari ia
+  membimbing. RLI hanya dihitung untuk minggu yang anggota punya hari kerja.
 - Keterlambatan task (CDI) = hari kerja dari planned_finish ke selesai simulasi, paling sedikit
   0. Task hilir hanya task yang masih dijadwalkan (scheduled/unscheduled); task yang dicapai
   lewat beberapa jalur memakai faktor jalur terbesar.
@@ -30,12 +32,14 @@ Penerjemahan rumus ke data simulasi (asumsi untuk ditinjau bersama PuTI):
   masih menunggu dependency, atau sedang tertahan blocker (Task Blocker).
 """
 
+import bisect
 import heapq
 import statistics
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from itertools import groupby
 
 from app.modules.data.enums import TaskStatus, WorkloadItemType
 from app.modules.data.workdays import count_working_days, next_working_day
@@ -185,17 +189,20 @@ def item_days(item: NonProjectItem, calendar: CapacityCalendar) -> list[date]:
 
 @dataclass(frozen=True)
 class ItemLoad:
-    """Item D-08 (atau perbaikan bug skenario) sebagai penyumbang beban RLI Digital Twin."""
+    """Item D-08, perbaikan bug skenario, atau bimbingan sebagai penyumbang beban RLI."""
 
     load: dt_rli.Load
     operational: bool
+    mentoring: bool = False
 
 
 def item_loads(world: SimWorld, calendar: CapacityCalendar) -> dict[str, list[ItemLoad]]:
     """Item non-proyek setiap anggota beserta jendela dan bobot Digital Twin-nya. Tidak
     bergantung pada effort task, jadi dihitung sekali per sisi dan dipakai ulang oleh semua
     replikasi. Item bertanggal selesai aktif sepanjang tanggalnya (seperti D-08 di Digital
-    Twin); perbaikan bug skenario aktif pada hari kerja yang memakai kapasitas anggota."""
+    Twin); perbaikan bug skenario aktif pada hari kerja yang memakai kapasitas anggota.
+    Bimbingan anggota baru (New Member) berbobot bagian waktu mentor x kapasitas acuannya pada
+    setiap hari ia membimbing; hari mentor tidak hadir tidak dihitung."""
     loads: dict[str, list[ItemLoad]] = defaultdict(list)
     for item in world.items:
         if item.end is not None:
@@ -209,6 +216,16 @@ def item_loads(world: SimWorld, calendar: CapacityCalendar) -> dict[str, list[It
         loads[item.resource_id].append(
             ItemLoad(dt_rli.Load(weight, (window,)), item.item_type == WorkloadItemType.OPERATIONAL)
         )
+    for mentor_id in sorted({m.mentor_id for m in world.mentoring}):
+        reference = world.resources[mentor_id].capacity_reference
+        for share, days in groupby(
+            zip(calendar.days, calendar.members[mentor_id]), key=lambda pair: pair[1].mentoring
+        ):
+            if share <= EPS:
+                continue
+            window = [day for day, _ in days]
+            load = dt_rli.Load(share * reference, ((window[0], window[-1]),))
+            loads[mentor_id].append(ItemLoad(load, operational=False, mentoring=True))
     return loads
 
 
@@ -216,32 +233,45 @@ def task_loads(output: SimulationOutput) -> dict[str, list[dt_rli.Load]]:
     """Task setiap anggota sebagai penyumbang beban RLI Digital Twin, dengan tanggal simulasi.
 
     Jendela (anggota, task) = hari pertama sampai hari terakhir anggota itu mengerjakannya di
-    simulasi (paling lambat `until`), dengan bobot load_weight kompleksitas task. Agar minggu
+    simulasi (paling lambat `until`), dengan bobot load_weight kompleksitas task. Task yang
+    dialihkan lalu kembali (pengganti selama cuti) punya satu jendela per masa memegangnya,
+    sehingga hari yang dikerjakan pengganti tidak membebani pemilik lamanya. Agar minggu
     pertama sama dengan Digital Twin bila simulasi mulai di tengah minggu, task yang sudah
     berjalan dihitung sejak actual_start untuk pemiliknya, dan task yang selesai di minggu itu
     sebelum simulasi mulai dihitung dari realisasinya untuk penugasan terakhirnya.
     """
     world = output.world
-    spans: dict[tuple[str, str], tuple[date, date]] = {}
+    handoffs = output.schedule.handoffs
+    # (anggota, task, jumlah perpindahan task sebelum hari itu) -> jendela.
+    spans: dict[tuple[str, str, int], tuple[date, date]] = {}
     for resource_id, days in output.loads.items():
         for member_day in days:
             if member_day.load is None or member_day.day > output.until:
                 continue
             for task_id in member_day.tasks:
-                key = (resource_id, task_id)
+                turn = bisect.bisect_right(handoffs.get(task_id, []), member_day.day)
+                key = (resource_id, task_id, turn)
                 first, last = spans.get(key, (member_day.day, member_day.day))
                 spans[key] = (min(first, member_day.day), max(last, member_day.day))
 
+    for task_id in handoffs:
+        # Dialihkan sebelum sempat dikerjakan lagi: realisasi sebelum simulasi tetap terhitung.
+        task = world.tasks[task_id]
+        if task.owner is not None and task.actual_start and task.actual_start < world.start_date:
+            before = world.start_date - ONE_DAY
+            spans.setdefault((task.owner, task_id, 0), (before, before))
+
     loads: dict[str, list[dt_rli.Load]] = defaultdict(list)
-    for (resource_id, task_id), (first, last) in sorted(spans.items()):
+    for (resource_id, task_id, turn), (first, last) in sorted(spans.items()):
         task = world.tasks.get(task_id)
         if task is None:
             continue
         started = task.actual_start
-        if started is not None and started < world.start_date and task.owner == resource_id:
+        before_start = started is not None and started < world.start_date
+        if before_start and turn == 0 and task.owner == resource_id:
             first = min(first, started)
         loads[resource_id].append(
-            dt_rli.Load(world.load_weight(task), ((first, last),), task.project_id)
+            dt_rli.Load(world.load_weight(task), ((first, last),), task.project_id, task_id)
         )
 
     first_week = week_start(world.start_date)
@@ -256,7 +286,9 @@ def task_loads(output: SimulationOutput) -> dict[str, list[dt_rli.Load]]:
             continue
         begin = min(task.actual_start or task.planned_start, finished)
         loads[resource_id].append(
-            dt_rli.Load(world.load_weight(task), ((begin, finished),), task.project_id)
+            dt_rli.Load(
+                world.load_weight(task), ((begin, finished),), task.project_id, task.task_id
+            )
         )
     return loads
 
@@ -313,13 +345,14 @@ def weekly_rli(
         for week in weeks:
             friday = week + FOUR_DAYS
             week_items = [i for i in member_items if _overlaps(i.load, week, friday)]
+            week_tasks = [t for t in member_tasks if _overlaps(t, week, friday)]
             # Hanya penyumbang yang beririsan dengan minggu ini: hasilnya sama, tetapi
             # replikasi Monte Carlo tidak perlu memeriksa semua task setiap minggu.
             inputs = dt_rli.Inputs(
                 [member],
                 holidays,
                 {resource_id: absences.get(resource_id, [])},
-                {resource_id: [t for t in member_tasks if _overlaps(t, week, friday)]},
+                {resource_id: week_tasks},
                 {resource_id: [i.load for i in week_items]},
             )
             cell = dt_rli.compute_cell(member, week, inputs)
@@ -329,9 +362,10 @@ def weekly_rli(
             active = [i for i in week_items if dt_rli.active_days(workdays, i.load.periods)]
             operational = sum(1 for i in active if i.operational)
             loads[week] = WeekLoad(
-                tasks=cell.tasks,
+                # Task yang dialihkan lalu kembali dalam minggu yang sama tetap satu task.
+                tasks=len({t.ref for t in week_tasks if dt_rli.active_days(workdays, t.periods)}),
                 operational=operational,
-                tickets=len(active) - operational,
+                tickets=sum(1 for i in active if not i.operational and not i.mentoring),
                 rli=cell.rli,
                 project_load=cell.project_load,
                 non_project_load=cell.non_project_load,

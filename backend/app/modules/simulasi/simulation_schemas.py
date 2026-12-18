@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.evaluasi.kpi_definitions import EvaluationConfig
 from app.modules.evaluasi.schemas import KpiEvaluationItem, StatusCount
-from app.modules.simulasi.scenario_schemas import ParameterIssue, ScenarioSummary
+from app.modules.simulasi.scenario_schemas import ParameterIssue, ScenarioName, ScenarioSummary
 from app.modules.simulasi.sim_replication import DEFAULT_RUNS, DEFAULT_SEED, MAX_RUNS, MIN_RUNS
 from app.modules.simulasi.sim_scheduler import TaskState, WarningCode
 from app.modules.simulasi.snapshot_schemas import DataSource, IsoDate
@@ -48,6 +48,11 @@ class SimulationRunRequest(BaseModel):
         default=RunMode.RUN_ONLY,
         description="run_only: hasil hanya dikembalikan. run_and_save: skenario divalidasi dan "
         "disimpan lebih dulu, lalu hasilnya ikut disimpan untuk UC-04",
+    )
+    name: ScenarioName | None = Field(
+        default=None,
+        description="Nama skenario dari formulir, disimpan hanya oleh run_and_save; kosong "
+        "berarti nama tidak berubah",
     )
     parameters: dict[str, Any] | None = Field(
         default=None,

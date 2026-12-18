@@ -108,6 +108,8 @@ def run_simulation(
 
     if request.mode == RunMode.RUN_AND_SAVE:
         # Skenario disimpan sebelum simulasi dijalankan (UC-03).
+        if request.name is not None:
+            scenario.name = request.name
         scenario.parameters = params_json
         scenario.status = ScenarioStatus.SAVED
         scenario.saved_at = func.now()

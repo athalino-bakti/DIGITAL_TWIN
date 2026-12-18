@@ -44,9 +44,9 @@ RLI di hasil simulasi, Evaluasi, dan DSS memakai fungsi yang sama dengan heatmap
 
 | Masukan | Heatmap Digital Twin | Simulasi, Evaluasi, DSS |
 | --- | --- | --- |
-| Jendela task | rencana/realisasi D-05, task terbuka yang lewat rencana diperpanjang sampai tanggal acuan | hari pertama s.d. terakhir anggota mengerjakannya menurut simulasi; task yang sudah berjalan dihitung sejak `actual_start` |
+| Jendela task | rencana/realisasi D-05, task terbuka yang lewat rencana diperpanjang sampai tanggal acuan | hari pertama s.d. terakhir anggota mengerjakannya menurut simulasi; task yang sudah berjalan dihitung sejak `actual_start`; task yang dialihkan punya jendela terpisah per masa memegangnya, sehingga hari yang dikerjakan pengganti hanya membebani pengganti |
 | Bobot task | `load_weight` kompleksitas (D-04) | sama |
-| Item D-08 | bobot tipe/severity/hotfix selama mulai s.d. selesai | sama; perbaikan bug skenario Critical Bug adalah tiket ber-severity bug itu |
+| Item D-08 | bobot tipe/severity/hotfix selama mulai s.d. selesai | sama; perbaikan bug skenario Critical Bug adalah tiket ber-severity bug itu; bimbingan anggota baru (New Member) membebani mentor sebesar `mentor_share` x `capacity_reference` pada hari ia membimbing |
 | Kapasitas | `capacity_reference` x hari tersedia (cuti, rotasi keluar, sebelum bergabung) x faktor onboarding | sama, ditambah ketidakhadiran dan anggota keluar dari skenario |
 | Hari ini | tanggal acuan, bawaannya hari ini | `as_of` snapshot (`docs/BASELINE_SNAPSHOT.md`) |
 
