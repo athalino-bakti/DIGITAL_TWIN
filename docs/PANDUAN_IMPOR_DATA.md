@@ -1,7 +1,8 @@
 # Panduan impor data (DIG-219)
 
 Panduan ini menjelaskan cara memasukkan data sumber PuTI ke aplikasi Digital Twin, memuatnya ke
-final sources, dan memeriksa kualitasnya. Isinya mengikuti aplikasi per 18 Desember 2026.
+final sources, dan memeriksa kualitasnya. Isinya mengikuti aplikasi per 18 Desember 2026,
+termasuk impor TeamGit dan hitung ulang RLI di akhir ETL.
 
 - **Bagian A** untuk **Administrator Data** yang mengimpor data lewat halaman **Data**.
 - **Bagian B** untuk **admin**: akun dan peran (Admin IT), kredensial, jadwal impor, ETL, dan
@@ -21,6 +22,7 @@ Rincian teknis pipeline ada di [IMPORT_PIPELINE.md](IMPORT_PIPELINE.md), konekto
 | Alias identitas | Diisi manual | `resource_alias` | Data > Alias identitas |
 | Beban non-proyek (D-08) | Unggah CSV | `workload_items` | Data > Beban non-proyek > Impor CSV |
 | Hari libur (D-11) | Ambil dari Google Calendar, atau isi manual | `holidays` | Data > Hari libur |
+| Riwayat commit TeamGit | Unggah keluaran `git log` lewat API | `staging_commit` | Dijalankan Administrator Data (Bagian B.5) |
 | Staging ke final sources | ETL, dijalankan dari API atau server | `tasks`, `task_dependencies`, `assignments` | Dijalankan admin atau Administrator Data (Bagian B.4) |
 
 Data Project Plan dan Trello masuk ke **staging** apa adanya. Validasi kualitas data (DIG-31)
@@ -169,8 +171,8 @@ Bila muncul pesan bahwa kunci Google Calendar belum diisi, minta admin mengisi
 Menu **Data > Kualitas data**. Tab ini menampilkan hasil validasi impor terakhir tiap sumber
 terhadap aturan Data Dictionary, dikelompokkan menurut karakteristik ISO/IEC 25012.
 
-1. Pilih sumber: **Project Plan**, **Trello**, atau **TeamGit** (terisi setelah impor TeamGit
-   tersedia).
+1. Pilih sumber: **Project Plan**, **Trello**, atau **TeamGit** (terisi setelah riwayat commit
+   diunggah, B.5).
 2. Ringkasan menunjukkan jumlah baris yang lolos, ditolak, dan diberi peringatan. Baris yang
    **ditolak** tidak masuk ke tabel final; baris dengan **peringatan** tetap masuk.
 3. Di **Hasil per aturan**, klik **Lihat baris** untuk melihat baris yang melanggar aturan itu.
@@ -303,17 +305,45 @@ lewat API atau terminal server, dan aman diulang.
   Semua proyek dimuat dalam satu transaksi: gagal di tengah berarti tidak ada yang tersimpan.
   Kode keluar `0` berhasil, `1` bila ada proyek tanpa batch Project Plan.
 
+Setelah semua proyek dimuat, ETL menghitung ulang Resource Load Index untuk tWinner (view
+`resource_load_index`) di transaksi yang sama (DIG-44), jadi data yang dibaca Simulasi dan
+Evaluasi selalu sesuai hasil ETL terakhir. Perubahan lewat form aplikasi baru ikut terhitung di
+ETL berikutnya.
+
 Laporan per proyek memuat jumlah baris yang ditambah, diperbarui, tidak berubah, dan ditolak,
 identitas yang belum dipetakan, serta **konflik** dengan perubahan manual. Perubahan yang dibuat
 di aplikasi (status task, kompleksitas, change request, blocker) tidak ditimpa ETL; kolom itu
 dilaporkan sebagai konflik. Status, tanggal mulai, tanggal selesai aktual, dan DoD ditahan
 bersama bila salah satunya konflik, supaya tidak tercampur menjadi kombinasi yang tidak valid.
 
-### B.5 Memantau job impor
+### B.5 Mengunggah riwayat commit TeamGit
+
+Belum ada tombol di aplikasi; riwayat commit diunggah lewat API (izin `import:run`, DIG-27).
+Rincian field dan aturan pengaitan ada di
+[IMPORT_PIPELINE.md](IMPORT_PIPELINE.md#unggah-riwayat-commit-teamgit-dig-27).
+
+1. Di klon repositori proyek, ekspor riwayatnya. Pakai `--output` supaya berkasnya UTF-8:
+
+   ```bash
+   git fetch --all
+   git log --all --source --date=iso-strict --output=PRJ-001.log
+   ```
+
+2. Pratinjau dulu: `POST /api/v1/data/imports/teamgit` dengan `file` berkas tadi dan `dry_run`
+   bawaan `true`. Respons memuat jumlah commit, pelanggaran aturan DQ-GIT, dan email yang belum
+   dipetakan.
+3. Petakan email yang belum dikenali di **Data > Alias identitas**, sumber TeamGit (A.5).
+4. Kirim ulang dengan `dry_run=false` untuk menyimpan ke staging. Isi `repository` dengan nama
+   yang sama setiap kali; bila dikosongkan, nama diambil dari nama berkas, jadi berkas yang sama
+   dengan nama lain (misalnya `PRJ-001 (1).log`) tercatat sebagai repositori lain.
+
+Commit dikaitkan ke task lewat kode `TSK-xxxx` di pesan commit atau nama branch.
+
+### B.6 Memantau job impor
 
 - API: `GET /api/v1/data/import-jobs?source=trello&status=failed&limit=20` dan
   `GET /api/v1/data/import-jobs/{job_id}` (izin `data_quality:read`). Sumber yang tersedia:
-  `trello` dan `project_plan` (`teamgit` menyusul bersama impor TeamGit).
+  `trello`, `project_plan`, dan `teamgit`.
 - Basis data:
 
   ```sql
@@ -336,7 +366,7 @@ bersama bila salah satunya konflik, supaya tidak tercampur menjadi kombinasi yan
 | Kode keluar `2` terus-menerus | Job lama macet berstatus `running` | Tunggu melewati `IMPORT_STALE_MINUTES`, lalu jalankan ulang |
 | Unggahan Project Plan gagal dengan nomor job | Struktur berkas rusak | Lihat `error` job tersebut, minta pengunggah memperbaiki berkas |
 
-### B.6 Memeriksa kualitas data lewat terminal
+### B.7 Memeriksa kualitas data lewat terminal
 
 Laporan kualitas data sudah tersedia di **Data > Kualitas data** (A.8). Validator juga bisa
 dijalankan dari terminal, misalnya untuk as-of tertentu atau untuk diolah di spreadsheet.
@@ -353,9 +383,8 @@ Folder `--out` berisi `ringkasan.csv`, `temuan.csv`, `baris_ditolak.csv`, `kelen
 
 - **Ekspor JSON Trello** belum bisa diunggah dari aplikasi; impor Trello hanya lewat Trello API
   (B.3).
-- **Impor riwayat commit TeamGit** (DIG-27) masih dalam review. Alias sumber TeamGit sudah bisa
-  diisi lebih dulu.
-- **ETL** belum punya tombol di aplikasi; dijalankan lewat API atau terminal (B.4).
+- **Impor riwayat commit TeamGit** dan **ETL** belum punya tombol di aplikasi; keduanya
+  dijalankan lewat API atau terminal (B.4, B.5).
 - **Konfirmasi konflik** antara perubahan manual dan impor (pertahankan nilai aplikasi atau ambil
   nilai impor) belum ada di aplikasi (DIG-242). Sampai itu tersedia, kolom yang konflik tetap
   memakai nilai aplikasi sampai nilai impor menyusul atau diubah lagi lewat form.
