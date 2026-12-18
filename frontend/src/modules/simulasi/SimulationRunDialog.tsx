@@ -231,8 +231,8 @@ export function SimulationRunDialog({
                 <div>
                   <strong>Run and Save</strong>
                   <small>
-                    Simpan parameter skenario dan hasil
-                    simulasi agar dapat dibuka kembali.
+                    Simpan nama, parameter, dan hasil
+                    simulasi skenario agar dapat dibuka kembali.
                   </small>
                 </div>
               </label>

@@ -165,11 +165,12 @@ def test_mentor_scores_use_seniority_and_the_baseline_as_reference():
         RES-002 (pilihan)  1 x 0.75          5/5 = 1.0              1.0
         RES-004            1 x 0.5           1.0                    1.0
         RES-003            0 x 1.0           1.0                    1.0
-        RES-001            1 x 1.0           1 hari kosong = 0.2    (1 + 0 + 0) / 3
+        RES-001            1 x 1.0           1 hari kosong = 0.2    (0 + 0 + 0) / 3
 
-    Pekerjaan sendiri RES-001: TSK-0001 sampai Jumat menaikkan RLI minggu 1 dari 4/5 = 0.8
-    menjadi 5/5 = 1.0 (+0.2, satu-satunya kenaikan -> 0) dan terlambat 1 hari (-> 0). Membimbing
-    bukan beban task, jadi RLI mentor lain tidak berubah.
+    Membimbing menambah RLI setiap mentor 0.2. Pekerjaan sendiri RES-001: TSK-0001 sampai Jumat
+    ditambah bimbingan menaikkan RLI minggu 1 dari 4/5 = 0.8 menjadi 1.0 + 0.2 = 1.2 (+0.4,
+    kenaikan terbesar -> 0), satu minggu overload (-> 0), dan terlambat 1 hari (-> 0). Mentor
+    lain hanya naik 0 -> 0.2, kenaikan terkecil.
     """
     data = snapshot(
         resources=[
@@ -197,13 +198,17 @@ def test_mentor_scores_use_seniority_and_the_baseline_as_reference():
         ("RES-002", 1, 0.916667, 0.75, 1.0, 1.0),
         ("RES-004", 2, 0.833333, 0.5, 1.0, 1.0),
         ("RES-003", 3, 0.666667, 0.0, 1.0, 1.0),
-        ("RES-001", 4, 0.511111, 1.0, 0.2, 0.333333),
+        ("RES-001", 4, 0.4, 1.0, 0.2, 0.0),
         (None, 5, 0.0, None, None, None),
     ]
     assert ranking.current.rank == 1
     assert ranking.no_suitable_candidate
     own = {c.result.candidate.value: c for c in ranking.candidates}["RES-001"]
-    assert own.criteria[Criterion.CURRENT_WORK].facts["own_delay_days"] == 1
+    assert own.criteria[Criterion.CURRENT_WORK].facts == {
+        "overloaded_weeks": 1,
+        "peak_rli": 0.4,
+        "own_delay_days": 1,
+    }
     assert own.criteria[Criterion.ROLE_MATCH].facts["seniority"] == "senior"
 
 

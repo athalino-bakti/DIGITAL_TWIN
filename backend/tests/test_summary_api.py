@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from app.modules.auth.permissions import ROLES, Perm
 from app.modules.data.models import Assignment, Task
 from tests.conftest import REQUIRES_DB, make_token
 
@@ -144,10 +145,32 @@ def test_project_past_target_by_open_late_task(client, db, data):
     assert "SIMAK" in names
 
 
-def test_overload_card_is_pending_rli(client, data):
+def test_overload_card_counts_current_week(client, db, data):
+    """Kartu overload memakai RLI minggu berjalan (DIG-40), sama dengan tab Beban Resource."""
+    before = fetch(client)["overloaded_resources"]
+    assert before["count"] == 0
+    assert before["items"] == []
+    assert before["week_start"] == "2026-03-16"
+    assert before["resources"] == 5
+
+    fajar = member(client, "Fajar Overload")
+    for n in range(6, 11):
+        task(db, f"TSK-{n:04d}", data["simak"], date(2026, 3, 27))
+        assign(db, f"ASG-{n:04d}", f"TSK-{n:04d}", fajar, "ROLE-BE")
+
     card = fetch(client)["overloaded_resources"]
-    assert card["count"] is None
-    assert "DIG-187" in card["reason"]
+    assert card["count"] == 1
+    assert [r["resource_name"] for r in card["items"]] == ["Fajar Overload"]
+    assert card["items"][0]["rli"] > 1
+    assert card["items"][0]["category"] in ("overload", "overload_berat")
+    assert card["provisional"] is True
+
+    heatmap = client.get(
+        "/api/v1/digital-twin/workload-heatmap", params={"as_of": AS_OF, "weeks": 1}
+    )
+    assert heatmap.status_code == 200, heatmap.text
+    assert heatmap.json()["summary"]["overloaded"] == card["count"]
+    assert heatmap.json()["summary"]["resources"] == card["resources"]
 
 
 def test_multi_role_resources(client, data):
@@ -180,3 +203,12 @@ def test_empty_database(client):
 def test_permission_per_role(client, db, role, expected):
     headers = {"Authorization": f"Bearer {make_token(db, f'uji_{role}', [role])}"}
     assert client.get(URL, headers=headers).status_code == expected
+
+
+def test_overload_names_only_for_roles_that_see_all_workload():
+    """Kartu overload memuat nama dan RLI per anggota, jadi setiap peran yang boleh membuka
+    ringkasan (baseline:read) juga harus boleh melihat beban seluruh anggota (workload:read_all).
+    Bila syarat ini berubah, batasi `items` di summary_service."""
+    for code, (_, _, perms) in ROLES.items():
+        if Perm.BASELINE_READ in perms:
+            assert Perm.WORKLOAD_READ_ALL in perms, code

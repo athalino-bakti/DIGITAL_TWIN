@@ -18,12 +18,12 @@ from app.modules.simulasi.sim_actions import (
     ResponseActionError,
     apply_actions,
 )
-from app.modules.simulasi.sim_engine import prepare_baseline, simulate_scenario
+from app.modules.simulasi.sim_engine import prepare_baseline, run_engine, simulate_scenario
 from app.modules.simulasi.sim_kpi import member_loads
 from app.modules.simulasi.sim_resolution import resolution_actions, resolution_errors
 from app.modules.simulasi.sim_rules import apply_scenario
 from app.modules.simulasi.sim_scheduler import TaskState
-from app.modules.simulasi.sim_world import Transfer, build_world
+from app.modules.simulasi.sim_world import HeldBy, Transfer, build_world
 from tests.sim_fixtures import (
     START,
     assignment,
@@ -202,6 +202,107 @@ def test_replacement_hands_the_task_back_after_the_absence():
     ]
     days = {day.day: day.tasks for day in scenario.schedule.members["RES-002"]}
     assert days[d(7)] == ("TSK-0001",) and days[d(8)] == ()
+
+
+# Seperti temuan UAT: RES-001 punya penugasan TSK-0001 (1 hari), lalu mengambil TSK-0002 dari
+# pool (tanpa penugasan di snapshot). RES-002 sibuk dengan TSK-0003 sampai 06, jadi pool diambil
+# RES-001 pada 06.
+POOL_BASELINE = snapshot(
+    resources=[resource("RES-001"), resource("RES-002")],
+    tasks=[
+        task("TSK-0001", 1),
+        task("TSK-0002", 6, start="2026-01-06"),
+        task("TSK-0003", 2),
+    ],
+    assignments=[
+        assignment("ASG-0001", "TSK-0001", "RES-001"),
+        assignment("ASG-0003", "TSK-0003", "RES-002"),
+    ],
+)
+POOL_ABSENCE = {
+    "resource_id": "RES-001",
+    "absence_type": "sudden_leave",
+    "absence_period": {"start": "2026-01-08", "end": "2026-01-09"},
+}
+REPLACEMENT = {"resolution": {"replacement_resource_id": "RES-002"}}
+
+
+def weekly(situation, params):
+    """RLI (baseline, skenario) setiap anggota pada minggu 05 dan 12."""
+    typed = validate_parameters(situation, params, BaselineIndex.build(POOL_BASELINE))
+    assert typed.errors == [], typed.errors
+    out = run_engine(POOL_BASELINE, situation, typed.params, start_date=START)
+    rows = {}
+    for rid in ("RES-001", "RES-002"):
+        rows[rid] = [
+            tuple(
+                side.kpis.member_weeks[rid][week].rli
+                if week in side.kpis.member_weeks[rid]
+                else None
+                for side in (out.baseline, out.scenario)
+            )
+            for week in (d(5), d(12))
+        ]
+    return out, rows
+
+
+def test_absence_replacement_continues_the_held_pool_task():
+    out, rows = weekly(Situation.MEMBER_ABSENCE, {**POOL_ABSENCE, **REPLACEMENT})
+
+    # RES-001 06-07, RES-002 08-09 selama cuti, RES-001 lagi 12-13: selesai tepat seperti baseline.
+    outcome = out.scenario.schedule.tasks["TSK-0002"]
+    assert (outcome.finish, outcome.owner) == (d(13), "RES-001")
+    assert out.scenario.schedule.handoffs["TSK-0002"] == [d(8), d(12)]
+    # RES-001 minggu 05: 3 hari kerja / 3 hari hadir = 1.0 (bukan 5/3 termasuk hari pengganti).
+    # RES-002: TSK-0003 2/5 = 0.4 naik menjadi 4/5 = 0.8 karena menggantikan 08-09.
+    assert rows == {"RES-001": [(1.0, 1.0), (0.4, 0.4)], "RES-002": [(0.4, 0.8), (0.0, 0.0)]}
+    assert any("pool yang sedang dipegang RES-001" in note for note in out.notes)
+
+
+def test_absence_without_replacement_still_waits_with_the_pool_task():
+    out, rows = weekly(Situation.MEMBER_ABSENCE, POOL_ABSENCE)
+
+    assert out.scenario.schedule.tasks["TSK-0002"].finish == d(15)
+    assert rows["RES-001"][1] == (0.4, 0.8)
+    assert rows["RES-002"][0] == (0.4, 0.4)
+
+
+def test_absence_with_chosen_tasks_hands_over_only_those_tasks():
+    params = {**POOL_ABSENCE, "affected_task_ids": ["TSK-0001"], **REPLACEMENT}
+    out, _ = weekly(Situation.MEMBER_ABSENCE, params)
+    assert out.scenario.schedule.tasks["TSK-0002"].finish == d(15)
+
+
+def test_return_within_the_same_week_is_one_task():
+    period = {"start": "2026-01-08", "end": "2026-01-08"}
+    out, rows = weekly(
+        Situation.MEMBER_ABSENCE, {**POOL_ABSENCE, "absence_period": period, **REPLACEMENT}
+    )
+    week = out.scenario.kpis.member_weeks["RES-001"][d(5)]
+    # 05, 06, 07, 09 = 4 hari pada 4 hari hadir; TSK-0001 dan TSK-0002 = 2 task.
+    assert (week.rli, week.tasks) == (1.0, 2)
+
+
+WITHDRAWAL = {
+    "resource_id": "RES-001",
+    "origin_project_id": "PRJ-001",
+    "transfer_date": "2026-01-08",
+}
+
+
+@pytest.mark.parametrize("resolution", [{}, REPLACEMENT])
+def test_withdrawn_member_does_not_keep_the_pool_task(resolution):
+    out, rows = weekly(Situation.MEMBER_ROTATION, {**WITHDRAWAL, **resolution})
+
+    outcome = out.scenario.schedule.tasks["TSK-0002"]
+    assert (outcome.state, outcome.finish, outcome.owner) == (
+        TaskState.SCHEDULED,
+        d(13),
+        "RES-002",
+    )
+    assert out.scenario.schedule.warnings == []
+    assert rows["RES-001"][1] == (0.4, None)
+    assert rows["RES-002"] == [(0.4, 0.8), (0.0, 0.4)]
 
 
 # --- Member Rotation dan Change Request: pemilik pilihan ---------------------------------------
@@ -427,7 +528,7 @@ def test_resolution_actions_and_errors():
     applied = apply_scenario(build_world(ABSENCE_BASELINE, START), Situation.MEMBER_ABSENCE, typed)
 
     assert resolution_actions(Situation.MEMBER_ABSENCE, typed, applied.world) == (
-        ReassignTasks(("TSK-0001",), "RES-002", d(5), d(8)),
+        ReassignTasks(("TSK-0001",), "RES-002", d(5), d(8), HeldBy("RES-001")),
     )
     assert resolution_errors(ABSENCE_BASELINE, Situation.MEMBER_ABSENCE, typed, START) == []
     assert ReassignTasks(("TSK-0001",), "RES-002", d(5), d(8)).as_json()["return_on"] == (

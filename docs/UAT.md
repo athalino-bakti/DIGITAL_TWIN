@@ -114,7 +114,7 @@ Skenario berikut bergantung pada story yang belum Done. Bila story tersebut belu
 | Skenario | Bergantung pada | Keterangan |
 | --- | --- | --- |
 | UAT-04 | DIG-29 (PR #61) | Transformasi staging ke tabel final |
-| UAT-06 | DIG-27 | Identitas riwayat commit baru muncul setelah impor TeamGit tersedia |
+| UAT-06 | DIG-27 | Identitas riwayat commit muncul setelah berkas `git log` diunggah lewat `POST /data/imports/teamgit` |
 | UAT-18 | DIG-43 | Heatmap sudah ada di main; story belum ditutup |
 | UAT-19 | DIG-44 (PR #62, DIG-191) | Paket CSV dan role basis data tWinner |
 | UAT-22 | DIG-49 | Membutuhkan server staging |

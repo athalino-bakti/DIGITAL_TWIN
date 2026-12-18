@@ -19,7 +19,9 @@ skenario (`dss.sweep_levers`), sehingga pilihan pengguna dan kandidat DSS seband
   mempersingkat sisa blokirnya.
 
 Task terdampak Member Absence tanpa `affected_task_ids`: task terbuka anggota itu yang sudah
-berjalan atau dapat dimulai sebelum ketidakhadirannya berakhir.
+berjalan atau dapat dimulai sebelum ketidakhadirannya berakhir. Pengganti Member Absence dan
+Rotation juga melanjutkan task pool yang sedang dipegang anggota itu (`absence_cover`,
+`rotation_cover`), kecuali pengguna menyebut sendiri task atau penugasan yang dialihkan.
 """
 
 from collections.abc import Iterable
@@ -41,7 +43,7 @@ from app.modules.simulasi.sim_actions import (
     apply_actions,
 )
 from app.modules.simulasi.sim_rules import AppliedScenario, apply_scenario
-from app.modules.simulasi.sim_world import SimTask, SimWorld, build_world
+from app.modules.simulasi.sim_world import HeldBy, SimTask, SimWorld, build_world
 from app.modules.simulasi.snapshot_schemas import BaselineSnapshotData
 
 ONE_DAY = timedelta(days=1)
@@ -81,6 +83,16 @@ def absence_tasks(p: MemberAbsenceParams, w: SimWorld) -> list[SimTask]:
 def absence_return(p: MemberAbsenceParams) -> date:
     """Task kembali ke pemiliknya mulai hari sesudah ketidakhadiran berakhir."""
     return p.absence_period.end + ONE_DAY
+
+
+def absence_cover(p: MemberAbsenceParams) -> HeldBy | None:
+    return None if p.affected_task_ids else HeldBy(p.resource_id)
+
+
+def rotation_cover(p: MemberRotationParams) -> HeldBy | None:
+    if p.destination_project_id is None:
+        return HeldBy(p.resource_id)
+    return None if p.existing_assignment_ids else HeldBy(p.resource_id, p.origin_project_id)
 
 
 def rotation_tasks(p: MemberRotationParams, w: SimWorld) -> list[SimTask]:
@@ -132,7 +144,8 @@ def resolution_actions(
     if situation == Situation.MEMBER_ABSENCE:
         assert isinstance(params, MemberAbsenceParams)
         tasks = absence_tasks(params, w)
-        if not tasks:
+        covers = absence_cover(params)
+        if not tasks and covers is None:
             return ()
         return (
             ReassignTasks(
@@ -140,14 +153,20 @@ def resolution_actions(
                 r.replacement_resource_id,
                 params.absence_period.start,
                 absence_return(params),
+                covers,
             ),
         )
     if situation == Situation.MEMBER_ROTATION:
         assert isinstance(params, MemberRotationParams)
         tasks = rotation_tasks(params, w)
-        if not tasks:
+        covers = rotation_cover(params)
+        if not tasks and covers is None:
             return ()
-        return (ReassignTasks(_ids(tasks), r.replacement_resource_id, params.transfer_date),)
+        return (
+            ReassignTasks(
+                _ids(tasks), r.replacement_resource_id, params.transfer_date, covers=covers
+            ),
+        )
     if situation == Situation.TASK_OVERRUN:
         return (one_task(r.mode, params.task_id, r.resource_id, start),)
     if situation == Situation.TASK_BLOCKER:

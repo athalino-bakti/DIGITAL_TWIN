@@ -411,14 +411,21 @@ export function SimulasiPage() {
         try {
             const result = await runSimulation(selected.scenario_id, {
                 ...input,
+                name: input.mode === 'run_and_save' ? draft.name.trim() : undefined,
                 parameters: serializeParameters(draft.parameters),
             });
             setRunDialogOpen(false);
-            const pendingDraft = !result.saved && dirty
-                ? structuredClone(draft)
-                : result.saved && draft.name.trim() !== selected.name
-                    ? { ...structuredClone(draft), parameters: serializeParameters(draft.parameters) }
-                    : undefined;
+            if (result.saved) {
+                // Server sudah menyimpan nama, parameter, dan status; samakan formulir dan daftar.
+                syncScenario({
+                    ...selected,
+                    ...result.scenario,
+                    latest_snapshot_id: selected.latest_snapshot_id,
+                    parameters: result.parameters,
+                    parameter_errors: [],
+                });
+            }
+            const pendingDraft = !result.saved && dirty ? structuredClone(draft) : undefined;
             navigate(`/simulasi/${selected.scenario_id}/result`, {
                 state: { result, draft: pendingDraft },
             });
@@ -473,6 +480,8 @@ export function SimulasiPage() {
         </div>
       </section>);
     }
+    // Nama di formulir selalu terbaru; nama pada hasil berasal dari saat simulasi dijalankan.
+    const activeName = draft?.name.trim() || workspaceRun?.scenario.name;
     const analysisMode = !!workspaceRun && !editing && !showSituations && workspaceRun.scenario.scenario_id === Number(scenarioId);
     return (<div className="sim-page">
       {displayedBaseline ? (<div className="sim-context">
@@ -590,11 +599,11 @@ export function SimulasiPage() {
               <p>Memuat konfigurasi skenario...</p>
             </div>
           </section>))}
-        {analysisMode && workspaceRun && !expanded && <aside className="module-panel sim-run-summary"><div className="panel-heading"><h2>Skenario aktif</h2></div><div className="sim-run-summary-body"><strong>{workspaceRun.scenario.name}</strong><span className="sr-muted">{situations.find(item => item.situation === workspaceRun.scenario.situation)?.label ?? workspaceRun.scenario.situation}</span><dl>{Object.entries(workspaceRun.parameters).filter(([,value]) => value !== null && value !== undefined).map(([key,value]) => <div key={key}><dt>{getFieldLabel(key)}</dt><dd>{formatRunValue(value, scenarioBaseline?.snapshot_id === workspaceRun.snapshot_id ? scenarioBaseline : null, key)}</dd></div>)}</dl><Button variant="outline" disabled={busy !== null} onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button><Button variant="ghost" disabled={busy !== null} onClick={startNew}>Ganti skenario</Button></div></aside>}
+        {analysisMode && workspaceRun && !expanded && <aside className="module-panel sim-run-summary"><div className="panel-heading"><h2>Skenario aktif</h2></div><div className="sim-run-summary-body"><strong>{activeName}</strong><span className="sr-muted">{situations.find(item => item.situation === workspaceRun.scenario.situation)?.label ?? workspaceRun.scenario.situation}</span><dl>{Object.entries(workspaceRun.parameters).filter(([,value]) => value !== null && value !== undefined).map(([key,value]) => <div key={key}><dt>{getFieldLabel(key)}</dt><dd>{formatRunValue(value, scenarioBaseline?.snapshot_id === workspaceRun.snapshot_id ? scenarioBaseline : null, key)}</dd></div>)}</dl><Button variant="outline" disabled={busy !== null} onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button><Button variant="ghost" disabled={busy !== null} onClick={startNew}>Ganti skenario</Button></div></aside>}
         {(workspaceRun || workspaceError) && <section className="sim-workspace-result" aria-label="Hasil simulasi">
           <div className="sr-heading"><h2>Hasil Simulasi</h2>{workspaceRun && <Button variant="outline" size="sm" onClick={() => { if (editing) { setEditing(false); setExpanded(false); } else setExpanded(v => !v); }}>{editing ? 'Lihat hasil' : expanded ? 'Tampilkan ringkasan' : 'Perluas hasil'}</Button>}</div>
           {workspaceError ? <p role="alert">{workspaceError}</p> : !workspaceRun ? <div className="sim-result-empty" role="status"><strong>Belum ada hasil simulasi</strong><p>Konfigurasikan skenario dan jalankan simulasi untuk melihat dampaknya.</p></div> : <>
-            <div className="sim-result-context">{(!analysisMode || expanded) && <h3>{workspaceRun.scenario.name}</h3>}{analysisMode && expanded && <div className="sim-result-actions"><Button variant="outline" onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" size="sm" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button></div>}</div>
+            <div className="sim-result-context">{(!analysisMode || expanded) && <h3>{activeName}</h3>}{analysisMode && expanded && <div className="sim-result-actions"><Button variant="outline" onClick={() => { setEditing(true); setExpanded(false); }}>Edit konfigurasi</Button><Button variant="primary" size="sm" disabled={!selected || !draft || busy !== null || previewLoading} onClick={() => void handleOpenRunDialog()}>Jalankan ulang</Button></div>}</div>
             <p className="sr-muted">Snapshot #{workspaceRun.snapshot_id} · {workspaceRun.start_date} – {workspaceRun.end_date} · {workspaceRun.saved ? 'Tersimpan' : 'Sementara (tidak tersimpan)'} · {workspaceRun.duration_ms} ms · {workspaceRun.replication ? `Monte Carlo (${workspaceRun.replication.runs} replikasi, seed ${workspaceRun.replication.seed})` : 'Single Simulation'}</p>
             {(workspaceRun.is_stale || resultChanged || (dirty && workspaceRun.saved)) && <p role="status" className="notice notice-warning">Konfigurasi mungkin berbeda dari hasil ini. Jalankan ulang untuk memperbarui hasil.</p>}
             <SimulationResultView run={workspaceRun} workspace workloadRequest={workloadRequest} />

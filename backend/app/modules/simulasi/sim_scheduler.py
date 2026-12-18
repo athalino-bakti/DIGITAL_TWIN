@@ -5,7 +5,8 @@ Setiap hari kerja mulai `start_date`, penjadwal:
 1. Melepas task yang dijadwalkan dilepas hari itu (rotasi, keluar tim, penugasan berakhir)
    ke pool. Bila tidak ada lagi anggota yang memegang perannya, task tidak terjadwal. Lalu
    memindahkan task yang dialihkan respons DSS hari itu (`Transfer`) ke pemilik barunya: task
-   yang sudah berjalan dilanjutkan pemilik baru dengan sisa effort-nya.
+   yang sudah berjalan dilanjutkan pemilik baru dengan sisa effort-nya. Task pool yang sedang
+   dipegang anggota yang cuti, pindah, atau keluar ikut dialihkan atau dilepas (`Handover`).
 2. Menandai task yang dependency-nya terpenuhi. Task bergantung pada pendahulunya dengan
    `propagation_factor` p (D-06): task boleh mulai setelah pendahulunya menyelesaikan paling
    sedikit p bagian effort-nya. Dependency hard (p = 1) berarti pendahulu sudah selesai pada
@@ -49,8 +50,9 @@ from datetime import date
 from enum import StrEnum
 
 from app.modules.data.enums import TaskStatus
+from app.modules.simulasi.sim_actions import holds_role
 from app.modules.simulasi.sim_calendar import EPS, CapacityCalendar, DayCapacity
-from app.modules.simulasi.sim_world import SimTask, SimWorld
+from app.modules.simulasi.sim_world import Handover, SimTask, SimWorld
 
 
 class TaskState(StrEnum):
@@ -117,6 +119,9 @@ class ScheduleResult:
     warnings: list[ScheduleWarning]
     # Hari kerja setiap task tertahan blocker (Task Blocker), dasar hari tunggu FR-04.10.
     blocked: dict[str, list[date]] = field(default_factory=dict)
+    # Hari setiap task berpindah dari pemegangnya (dilepas atau dialihkan), berurutan. Pemegang
+    # lama tidak lagi menanggung beban task itu sejak hari tersebut (RLI, `kpi_calculator`).
+    handoffs: dict[str, list[date]] = field(default_factory=dict)
 
 
 def daily_load(capacity: DayCapacity, project_weight: float) -> float | None:
@@ -242,6 +247,11 @@ class _Run:
         self.releases.sort()
         self.transfers.sort()
         self.assists.sort()
+        # Pengalihan ke pengganti lebih dulu; pelepasan ke pool untuk task yang tersisa.
+        self.handovers = sorted(world.handovers, key=lambda h: (h.on, h.to_resource_id is None))
+        # (hari kembali, task, pengganti, pemegang semula)
+        self.returns: list[tuple[date, str, str, str]] = []
+        self.handoffs: dict[str, list[date]] = {}
         self.pauses = {t: until for t, until in calendar.pauses.items() if t in self.pending}
         self.claimable = {t.task_id for t in schedulable if t.claimable}
 
@@ -261,7 +271,7 @@ class _Run:
         self._initial_checks()
         member_days: dict[str, list[MemberDay]] = {rid: [] for rid in self.members}
         last_day = self.w.start_date
-        release_at = transfer_at = assist_at = 0
+        release_at = transfer_at = assist_at = handover_at = 0
         for i, day in enumerate(self.cal.days):
             if not self.pending:
                 break
@@ -272,8 +282,15 @@ class _Run:
                 release_at += 1
             while transfer_at < len(self.transfers) and self.transfers[transfer_at][0] <= day:
                 _, task_id, resource_id = self.transfers[transfer_at]
-                self._transfer(task_id, resource_id)
+                self._transfer(task_id, resource_id, day)
                 transfer_at += 1
+            while self.returns and self.returns[0][0] <= day:
+                _, task_id, substitute, holder = self.returns.pop(0)
+                if self.owner[task_id] == substitute:
+                    self._transfer(task_id, holder, day)
+            while handover_at < len(self.handovers) and self.handovers[handover_at].on <= day:
+                self._hand_over(self.handovers[handover_at], day)
+                handover_at += 1
             while assist_at < len(self.assists) and self.assists[assist_at][0] <= day:
                 _, task_id, resource_id = self.assists[assist_at]
                 if resource_id in self.queue:
@@ -339,6 +356,7 @@ class _Run:
             members=member_days if self.record else {},
             warnings=self.warnings,
             blocked=self.blocked_on,
+            handoffs=self.handoffs,
         )
 
     def _initial_checks(self) -> None:
@@ -566,10 +584,36 @@ class _Run:
         else:
             self.queue[resource_id].remove(self.rank[task_id])
         self.owner[task_id] = None
+        self.handoffs.setdefault(task_id, []).append(day)
         bisect.insort(self.pool, self.rank[task_id])
         self._check_takers(task_id, day)
 
-    def _transfer(self, task_id: str, resource_id: str) -> None:
+    def _hand_over(self, handover: Handover, day: date) -> None:
+        """Alihkan (atau lepas ke pool) task yang dipegang tanpa penugasan di snapshot. Task
+        penugasannya sendiri sudah diatur `releases` dan `transfers` per task."""
+        held = handover.held
+        substitute = self.w.resources.get(handover.to_resource_id or "")
+        for task_id in [*self.holding.get(held.resource_id, [])]:
+            task = self.w.tasks[task_id]
+            if task.owner == held.resource_id:
+                continue
+            if held.project_id is not None and task.project_id != held.project_id:
+                continue
+            if handover.to_resource_id is None:
+                self._release(task_id, held.resource_id, day)
+                continue
+            if substitute is None or not holds_role(substitute, task.required_role_id):
+                continue
+            if not substitute.works_on(task.project_id, day):
+                continue
+            self._transfer(task_id, substitute.resource_id, day)
+            if handover.return_on is not None:
+                bisect.insort(
+                    self.returns,
+                    (handover.return_on, task_id, substitute.resource_id, held.resource_id),
+                )
+
+    def _transfer(self, task_id: str, resource_id: str, day: date) -> None:
         """Pindahkan task yang belum selesai ke `resource_id`, dari pemiliknya atau dari pool."""
         if task_id not in self.pending or resource_id not in self.queue:
             return
@@ -577,6 +621,8 @@ class _Run:
         if owner == resource_id:
             return
         rank = self.rank[task_id]
+        if owner is not None:
+            self.handoffs.setdefault(task_id, []).append(day)
         if owner is None:
             self.pool.remove(rank)
         elif task_id in self.started:

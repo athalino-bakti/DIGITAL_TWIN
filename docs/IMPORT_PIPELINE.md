@@ -16,8 +16,9 @@ Sumber yang sudah ada jobnya:
   ada sumber yang bisa ditarik terjadwal, jadi tidak terdaftar di `JOBS`; endpoint memanggil
   `run_job("project_plan", job_fn=...)` dengan isi berkas yang sudah diterima. Lihat bagian
   [Unggah Project Plan](#unggah-project-plan-dig-25).
-- `teamgit` sudah diizinkan di tabel `import_job`; jobnya didaftarkan di `JOBS` begitu
-  importernya selesai (DIG-27).
+- `teamgit` (DIG-27): unggah manual keluaran `git log` lewat `POST /api/v1/data/imports/teamgit`.
+  Belum terdaftar di `JOBS` karena konektor API TeamGit belum dibuat (jenis layanannya belum
+  diketahui). Lihat bagian [Unggah riwayat commit TeamGit](#unggah-riwayat-commit-teamgit-dig-27).
 
 Setiap baris staging menunjuk job yang menulisnya lewat kolom `import_job_id` (DIG-113):
 
@@ -25,6 +26,7 @@ Setiap baris staging menunjuk job yang menulisnya lewat kolom `import_job_id` (D
 | --- | --- | --- |
 | `staging_project_plan` | wajib; satu unggahan = satu batch | barisnya ikut terhapus (CASCADE) |
 | `staging_trello_action` | job pertama yang menyimpan action; kosong untuk baris sebelum DIG-113 | action tetap, kolomnya dikosongkan (SET NULL) |
+| `staging_commit` | job pertama yang menyimpan commit | commit tetap, kolomnya dikosongkan (SET NULL) |
 
 ## Menjalankan manual
 
@@ -96,6 +98,35 @@ Alur:
 Nilai sel disimpan apa adanya sebagai teks; normalisasi tanggal, status, dan PIC ada di DIG-29,
 validasi di DIG-31. Sel XLSX bertipe tanggal ditulis ISO (`2026-09-14`) dan angka dengan titik
 desimal; jumlahnya per kolom ada di `typed_cells`.
+
+## Unggah riwayat commit TeamGit (DIG-27)
+
+Ekspor dari klon repositori. Pakai `--output`, bukan `>`, supaya berkasnya selalu UTF-8:
+
+```powershell
+git fetch --all
+git log --all --source --date=iso-strict --output=PRJ-001.log
+```
+
+`POST /api/v1/data/imports/teamgit`, `multipart/form-data`, izin `import:run` (Administrator Data).
+
+| Field | Keterangan |
+| --- | --- |
+| `file` | `.log` atau `.txt`, paling besar 10 MB dan 50.000 commit |
+| `repository` | kosong = nama berkas tanpa ekstensi |
+| `project_id` | `PRJ-xxx`; kosong = diambil dari nama berkas bila ada, selain itu tanpa proyek |
+| `dry_run` | bawaan `true`: pratinjau dan pemeriksaan saja, tanpa job dan tanpa menulis staging |
+
+- Commit dikaitkan ke task lewat kode `TSK-xxxx`: subject, lalu badan pesan, lalu nama branch. Bila
+  ada beberapa kode, yang pertama dipakai dan semuanya disimpan di `raw.task_codes`.
+- Kode yang hanya berasal dari nama branch diberi peringatan DQ-GIT-010. `git log --source` menyebut
+  ref tempat commit pertama kali ditemukan, sehingga commit lama di `main` bisa tercatat dengan nama
+  branch fitur.
+- Penulis dicocokkan lewat `resource_alias` saat data dibaca. Email yang belum dipetakan muncul di
+  tab Alias identitas dalam bentuk tersamar.
+- Unggah ulang aman: commit dikenali dari (`repository`, hash), jadi pakai nama repositori yang sama.
+- Commit belum dipakai ETL untuk mengisi `actual_start` dan `actual_finish`, dan belum masuk event
+  log.
 
 ## Konfigurasi
 

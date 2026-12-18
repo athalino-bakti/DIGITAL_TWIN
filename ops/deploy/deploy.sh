@@ -17,6 +17,10 @@ main() {
 
   cd "$(dirname "$0")/../.."
   [ -r "$ENV_FILE" ] || { echo "berkas $ENV_FILE tidak ada; lihat docs/STAGING.md" >&2; exit 2; }
+  # Reverse proxy HTTPS (DIG-206) ikut dijalankan bila SITE_DOMAIN diisi.
+  if grep -qE '^SITE_DOMAIN=.+' "$ENV_FILE"; then
+    COMPOSE="$COMPOSE --profile https"
+  fi
 
   echo "== ambil $commit"
   git fetch --quiet origin

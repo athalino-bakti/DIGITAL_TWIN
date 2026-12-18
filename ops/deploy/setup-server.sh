@@ -10,6 +10,7 @@
 # Aman dijalankan ulang: langkah yang sudah beres dilewati, dan staging.env yang sudah ada tidak
 # ditimpa. Pengaturan lewat variabel environment (nilai bawaan di bawah), misalnya
 #   sudo WEB_PORT=80 SSH_PORT=2222 bash setup-server.sh
+#   sudo SITE_DOMAIN=staging.contoh.id bash setup-server.sh --start   # domain dan HTTPS (DIG-206)
 set -euo pipefail
 
 REPO_URL=${REPO_URL:-https://github.com/athalino-bakti/DIGITAL_TWIN.git}
@@ -20,13 +21,22 @@ SSH_PORT_GIVEN=${SSH_PORT:+1}
 SSH_PORT=${SSH_PORT:-22}
 SERVER_TZ=${SERVER_TZ:-Asia/Jakarta}
 SWAP_SIZE=${SWAP_SIZE:-2G}
+# Argumen synthetic.load saat --start; --with-trello mengisi riwayat Trello untuk Process Map.
+SYNTHETIC_ARGS=${SYNTHETIC_ARGS:---with-trello}
 OPEN_HTTPS=${OPEN_HTTPS:-0}
+# Domain staging tanpa https:// (DIG-206). Bila diisi, disimpan ke staging.env, port 80 dan 443
+# dibuka, dan reverse proxy Caddy ikut dijalankan (profil https di compose.prod.yaml).
+SITE_DOMAIN=${SITE_DOMAIN:-}
+SITE_DOMAIN=${SITE_DOMAIN#https://}
+SITE_DOMAIN=${SITE_DOMAIN#http://}
+SITE_DOMAIN=${SITE_DOMAIN%/}
+[ -z "$SITE_DOMAIN" ] || OPEN_HTTPS=1
 
 START=0
 for arg in "$@"; do
   case "$arg" in
     --start) START=1 ;;
-    -h | --help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "opsi tidak dikenal: $arg (lihat --help)" >&2; exit 2 ;;
   esac
 done
@@ -115,6 +125,14 @@ else
   chmod 600 "$env_file"
   echo "   dibuat dengan password basis data dan JWT_SECRET_KEY acak"
 fi
+if [ -n "$SITE_DOMAIN" ]; then
+  if grep -q '^SITE_DOMAIN=' "$env_file"; then
+    sed -i "s|^SITE_DOMAIN=.*|SITE_DOMAIN=$SITE_DOMAIN|" "$env_file"
+  else
+    printf 'SITE_DOMAIN=%s\n' "$SITE_DOMAIN" >> "$env_file"
+  fi
+  echo "   SITE_DOMAIN=$SITE_DOMAIN"
+fi
 
 # Port tempat sshd benar-benar mendengar ikut dibuka, supaya sesi SSH tidak terkunci bila
 # SSH_PORT tidak diisi padahal sshd memakai port lain.
@@ -170,9 +188,15 @@ else
   printf 'restrict %s\n' "$(cat "$deploy_key.pub")" >> "/home/$JC_USER/.ssh/authorized_keys"
 fi
 
+# Profil https (reverse proxy Caddy, DIG-206) bila SITE_DOMAIN ada di staging.env.
+compose_up=$compose
+if grep -qE '^SITE_DOMAIN=.+' "$env_file"; then
+  compose_up="$compose --profile https"
+fi
+
 if [ "$START" = 1 ]; then
   step "Menjalankan aplikasi (build pertama bisa 5 sampai 10 menit)"
-  as_jc sh -c "cd $JC_DIR && $compose up -d --build"
+  as_jc sh -c "cd $JC_DIR && $compose_up up -d --build"
   i=0
   until curl -fsS -o /dev/null "http://127.0.0.1:$WEB_PORT/api/v1/health/ready"; do
     i=$((i + 1))
@@ -182,7 +206,7 @@ if [ "$START" = 1 ]; then
   echo "   API siap"
   step "Mengisi data sintetis (hanya bila D-01 sampai D-11 masih kosong)"
   load_status=0
-  load_err=$(as_jc sh -c "cd $JC_DIR && $compose exec -T api python -m synthetic.load" 2>&1 >/dev/null) || load_status=$?
+  load_err=$(as_jc sh -c "cd $JC_DIR && $compose exec -T api python -m synthetic.load $SYNTHETIC_ARGS" 2>&1 >/dev/null) || load_status=$?
   if [ "$load_status" -eq 0 ]; then
     echo "   data sintetis dimuat"
   elif printf '%s' "$load_err" | grep -q 'sudah berisi data'; then
@@ -195,6 +219,12 @@ if [ "$START" = 1 ]; then
 fi
 
 host_ip=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+site_domain=$(grep -E '^SITE_DOMAIN=' "$env_file" | cut -d= -f2- || true)
+if [ -n "$site_domain" ]; then
+  staging_url="https://$site_domain"
+else
+  staging_url="http://$host_ip:$WEB_PORT  (ganti setelah HTTPS, DIG-206)"
+fi
 
 step "Selesai. Isi pengaturan GitHub (Settings > Environments > staging):"
 cat <<EOF
@@ -202,7 +232,7 @@ cat <<EOF
    Variable STAGING_USER            $JC_USER
    Variable STAGING_SSH_PORT        $SSH_PORT
    Variable STAGING_PATH            $JC_DIR
-   Variable STAGING_URL             http://$host_ip:$WEB_PORT  (ganti setelah HTTPS, DIG-206)
+   Variable STAGING_URL             $staging_url
    Secret   STAGING_SSH_KNOWN_HOSTS baris di bawah ini:
 EOF
 for f in /etc/ssh/ssh_host_*_key.pub; do
@@ -228,5 +258,13 @@ Langkah berikutnya:
      $compose exec -it api python -m app.modules.auth.create_user --username <nama> --full-name "<Nama>"
      $compose exec api python -m app.modules.auth.set_roles --username <nama> --role <peran>
   2. Jalankan workflow Actions > Deploy staging > Run workflow untuk menguji deploy dari CI.
-  3. Pasang HTTPS dan domain (DIG-206). Jalankan ulang skrip dengan OPEN_HTTPS=1 untuk membuka port 80 dan 443.
 EOF
+if [ -n "$site_domain" ]; then
+  cat <<EOF
+  3. Buka https://$site_domain. Sertifikat diminta Caddy saat pertama dijalankan; bila belum
+     muncul, cek: cd $JC_DIR && $compose_up logs proxy
+     Setelah HTTPS stabil, isi STRICT_TRANSPORT_SECURITY=max-age=31536000 di staging.env.
+EOF
+else
+  echo "  3. Pasang domain dan HTTPS (DIG-206): jalankan ulang skrip dengan SITE_DOMAIN=<domain> dan --start."
+fi

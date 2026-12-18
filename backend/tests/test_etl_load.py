@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.modules.data.audit_models import AuditLog
-from app.modules.data.etl.load import run_project
+from app.modules.data.etl.load import run, run_project
 from app.modules.data.import_job_models import ImportJob
 from app.modules.data.manual_change_models import TaskManualChange
 from app.modules.data.models import Assignment, Task, TaskDependency
@@ -228,8 +228,50 @@ def test_open_manual_change_is_not_overwritten(db, setup):
     db.commit()
     assert db.get(Task, "TSK-0001").status == "blocked"
     assert report.conflicts == [
-        {"task_id": "TSK-0001", "field": "status", "current": "blocked", "incoming": "in_progress"}
+        {
+            "task_id": "TSK-0001",
+            "field": "status",
+            "current": "blocked",
+            "incoming": "in_progress",
+            "held_with": None,
+        }
     ]
+
+
+DONE = {"status_label": "Selesai", "actual_start": "02/11/2026", "actual_finish": "04/11/2026"}
+
+
+def load_one(db, setup, values):
+    row = ROW | {"task_code": "TSK-0001", "task_name": "API cuti", "pic": "Sari Puspitasari"}
+    batch(db, setup["project"], [row | values])
+    report = run_project(db, setup["project"])
+    db.commit()
+    db.expire_all()
+    return db.get(Task, "TSK-0001"), report
+
+
+def test_reopened_task_loses_dod_without_manual_change(db, setup):
+    task, _ = load_one(db, setup, DONE)
+    task.dod_fulfilled = True  # misalnya dari dataset, tanpa catatan perubahan manual
+    db.commit()
+    task, _ = load_one(db, setup, DONE)
+    assert task.dod_fulfilled is True
+    task, report = load_one(db, setup, {"actual_start": "02/11/2026"})
+    assert (task.status, task.actual_finish, task.dod_fulfilled) == ("in_progress", None, False)
+    assert report.conflicts == []
+
+
+def test_manual_dod_holds_the_status_group_and_reports_held_with(client, db, setup):
+    load_one(db, setup, DONE)
+    response = client.patch(f"{DATA}/tasks/TSK-0001/status", json={"dod_fulfilled": True})
+    assert response.status_code == 200, response.text
+    task, report = load_one(db, setup, {"actual_start": "02/11/2026"})
+    assert (task.status, task.dod_fulfilled) == ("done", True)
+    assert {c["field"]: c["held_with"] for c in report.conflicts} == {
+        "dod_fulfilled": None,
+        "status": "dod_fulfilled",
+        "actual_finish": "dod_fulfilled",
+    }
 
 
 def test_task_id_of_other_project_is_rejected_and_left_alone(client, db, setup):
@@ -275,6 +317,27 @@ def test_task_id_of_other_project_is_rejected_and_left_alone(client, db, setup):
         "TSK-0001", 2, "DQ-TSK-014", "tolak"
     )  # fmt: skip
     assert setup["project"] in row.message
+
+
+def test_run_refreshes_rli_snapshot_in_the_same_transaction(db, setup):
+    view = text("SELECT * FROM resource_load_index WHERE resource_id = :r ORDER BY week_start")
+    run(db, setup["project"], as_of=date(2026, 11, 4))
+    db.commit()
+    rows = db.execute(view, {"r": setup["sari"]}).all()
+    assert rows and {r.as_of for r in rows} == {date(2026, 11, 4)}
+    # TSK-0001 (2 s.d. 4 Nov) baru dimuat ETL, jadi minggu 2 Nov sudah memuat bebannya.
+    week = next(r for r in rows if r.week_start == date(2026, 11, 2))
+    assert week.project_load > 0
+
+
+def test_run_without_batch_leaves_snapshot_alone(db, setup):
+    run(db, setup["project"], as_of=date(2026, 11, 4))
+    db.commit()
+    before = db.execute(text("SELECT count(*), max(as_of) FROM resource_load_index")).one()
+    run(db, "PRJ-999", as_of=date(2026, 11, 11))
+    db.commit()
+    after = db.execute(text("SELECT count(*), max(as_of) FROM resource_load_index")).one()
+    assert tuple(after) == tuple(before)
 
 
 def test_endpoint_runs_etl_and_needs_known_project(client, setup):

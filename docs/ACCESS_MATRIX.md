@@ -39,6 +39,7 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/data/import-jobs` | `data_quality:read` | – | ✓ | – | ✓ | – |
 | GET | `/data/import-jobs/{job_id}` | `data_quality:read` | – | ✓ | – | ✓ | – |
 | POST | `/data/imports/project-plan` | `import:run` | – | – | – | ✓ | – |
+| POST | `/data/imports/teamgit` | `import:run` | – | – | – | ✓ | – |
 | GET | `/data/my-tasks` | `workload:read_own` | ✓ | ✓ | ✓ | – | – |
 | POST | `/data/my-tasks/{task_id}/events` | `change_event:write_own` | – | – | ✓ | – | – |
 | POST | `/data/my-tasks/{task_id}/events/{event_id}/resolve` | `change_event:write_own` | – | – | ✓ | – | – |

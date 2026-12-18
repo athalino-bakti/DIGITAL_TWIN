@@ -16,7 +16,8 @@ AS_OF = date(2026, 11, 6)
 
 @pytest.fixture
 def empty(session_factory):
-    """D-01 sampai D-11 kosong, roles dan complexity_levels tetap berisi seed migrasi.
+    """D-01 sampai D-11 dan staging Trello kosong, roles dan complexity_levels tetap berisi
+    seed migrasi.
 
     Semua di dalam satu transaksi yang di-rollback, jadi tes lain tidak terpengaruh."""
     session = session_factory()
@@ -24,7 +25,8 @@ def empty(session_factory):
     connection.execute(
         text(
             "TRUNCATE change_events, availability, workload_items, assignments,"
-            " task_dependencies, tasks, resources, projects, holidays CASCADE"
+            " task_dependencies, tasks, resources, projects, holidays,"
+            " staging_trello_action, trello_list_mapping, event_log CASCADE"
         )
     )
     yield connection
@@ -60,6 +62,55 @@ def test_refuses_database_that_already_has_data(empty):
     loader.load(empty, 42, AS_OF)
     with pytest.raises(loader.NotEmptyError, match="projects 5 baris"):
         loader.load(empty, 7, AS_OF)
+
+
+def scalar(connection, sql: str):
+    return connection.execute(text(sql)).scalar()
+
+
+def test_with_trello_fills_staging_mapping_and_event_log(empty):
+    """--with-trello: Process Map punya data tanpa langkah manual (DIG-49, UAT-16)."""
+    inserted = loader.load(empty, 7, date(2026, 12, 18), with_trello=True)
+
+    assert inserted["tasks"] > 0
+    assert inserted["staging_trello_action"] > 0
+    assert inserted["staging_trello_action"] == scalar(
+        empty, "SELECT count(*) FROM staging_trello_action"
+    )
+    assert scalar(empty, "SELECT count(*) FROM trello_list_mapping WHERE status IS NULL") == 0
+    assert inserted["trello_list_mapping"] == len(loader.TRELLO_LIST_MAPPING)
+    assert (
+        scalar(empty, "SELECT phase FROM trello_list_mapping WHERE list_name = 'QA'") == "testing"
+    )
+    assert inserted["event_log"] > 0
+    assert inserted["event_log"] == scalar(empty, "SELECT count(*) FROM event_log")
+    # Setiap case event log menunjuk task yang dimuat.
+    assert (
+        scalar(
+            empty,
+            "SELECT count(*) FROM event_log e LEFT JOIN tasks t ON t.task_id = e.case_id"
+            " WHERE t.task_id IS NULL",
+        )
+        == 0
+    )
+
+
+def test_with_trello_keeps_existing_list_mapping(empty):
+    world = build_world(7, date(2026, 12, 18))
+    loader.load(empty, 7, date(2026, 12, 18), with_trello=True)
+    empty.execute(text("UPDATE trello_list_mapping SET status = 'done' WHERE list_name = 'QA'"))
+
+    again = loader.load_trello(empty, world)
+
+    assert again["staging_trello_action"] == 0
+    assert again["trello_list_mapping"] == 0
+    assert scalar(empty, "SELECT status FROM trello_list_mapping WHERE list_name = 'QA'") == "done"
+
+
+def test_without_trello_leaves_staging_empty(empty):
+    inserted = loader.load(empty, 42, AS_OF)
+    assert "event_log" not in inserted
+    assert scalar(empty, "SELECT count(*) FROM staging_trello_action") == 0
 
 
 @pytest.fixture

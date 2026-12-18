@@ -48,6 +48,7 @@ from app.modules.evaluasi.kpi_definitions import (
 from app.modules.simulasi.sim_calendar import CapacityCalendar
 from app.modules.simulasi.sim_kpi import member_loads
 from app.modules.simulasi.sim_scheduler import TaskState, simulate
+from app.modules.simulasi.sim_world import Mentoring, Ramp
 from tests.sim_fixtures import (
     absence,
     assignment,
@@ -303,6 +304,26 @@ def test_first_week_counts_work_before_a_midweek_start():
     # RES-001: jendela 05-09 (sejak actual_start) = 5/5. RES-002: 05-06 = 2/5.
     assert weeks["RES-001"][d(5)].rli == 1.0
     assert weeks["RES-002"][d(5)].rli == 0.4
+
+
+def test_mentoring_counts_in_the_mentor_rli_on_days_present():
+    sim_world = world(
+        resources=[resource("RES-001"), resource("RES-002")],
+        tasks=[task("TSK-0001", 4)],
+        assignments=[assignment("ASG-0001", "TSK-0001", "RES-001")],
+        # Mentor cuti Senin 12.
+        availability=[absence("AVL-001", "RES-001", "2026-01-12", "2026-01-12")],
+    )
+    sim_world.resources["RES-002"].ramp = Ramp(d(5), 10, 0.5)
+    sim_world.mentoring.append(Mentoring("RES-001", "RES-002", 0.5))
+    weeks = calculate(output(sim_world), Reference(), CONFIG).member_weeks["RES-001"]
+    # TSK-0001 maju 0.5 hari per hari: 05-09 dan 13-15. Minggu 1: task 1.0 + bimbingan 0.5.
+    assert (weeks[d(5)].rli, weeks[d(5)].tickets) == (1.5, 0)
+    # Minggu 2, hadir 13-16 (4/5): jendela task 12-15 = 4/5, sedangkan bimbingan hanya pada hari
+    # hadir = 0.5 x 4/5. RLI = (0.8 + 0.4) / 0.8.
+    second = weeks[d(12)]
+    assert (second.project_load, second.non_project_load, second.capacity) == (0.8, 0.4, 0.8)
+    assert second.rli == 1.5
 
 
 def test_item_days_skip_days_the_member_does_not_work():
