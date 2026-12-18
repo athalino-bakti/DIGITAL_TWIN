@@ -3,9 +3,9 @@
 Per sumber di import_job:
 - `last_success_at`: `finished_at` job `succeeded` terakhir sampai akhir hari `as_of` (WIB);
 - `import_age_days`: `as_of` dikurangi tanggal impor itu;
-- `newest_source_at`: aksi terbaru di staging sumber itu sampai `as_of`. Hanya Trello yang punya
-  (`action_date`). Project Plan tidak membawa cap waktu pembaruan sumber, dan TeamGit belum
-  punya staging;
+- `newest_source_at`: aksi terbaru di staging sumber itu sampai `as_of`: Trello
+  (`action_date`) dan TeamGit (`committed_at`). Project Plan tidak membawa cap waktu pembaruan
+  sumber;
 - `source_lag_days`: impor terakhir dikurangi aksi terbaru, yaitu selisih impor terakhir dengan
   pembaruan sumber;
 - `data_age_days`: `as_of` dikurangi aksi terbaru.
@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.modules.data.commit_models import StagingCommit
 from app.modules.data.import_job_models import JOB_SOURCES, ImportJob
 from app.modules.data.quality.engine import (
     PERINGATAN,
@@ -44,7 +45,10 @@ RULE = register(
     )
 )
 # Kolom waktu sumber di staging; sumber yang tidak ada di sini tidak punya cap waktu sumber.
-NEWEST_SOURCE = {"trello": StagingTrelloAction.action_date}
+NEWEST_SOURCE = {
+    "trello": StagingTrelloAction.action_date,
+    "teamgit": StagingCommit.committed_at,
+}
 
 
 def _day(moment: datetime | None) -> date | None:

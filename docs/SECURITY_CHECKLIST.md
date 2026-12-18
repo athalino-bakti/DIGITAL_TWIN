@@ -58,7 +58,18 @@ Cara memeriksa:
 | Anggota tim hanya melihat task dan beban miliknya | `GET /data/tasks` dan `/data/tasks/{id}` tanpa `workload:read_all` atau `master_data:write` hanya berisi task yang pernah atau sedang ditugaskan ke anggota yang tertaut ke akun; task orang lain dijawab 404. Akun yang belum ditautkan tidak melihat task apa pun. "Task saya" dan heatmap mengikuti aturan yang sama. | `tests/test_data_privacy.py` |
 | Alamat surel commit tidak pernah ditampilkan | `app/core/privacy.py`: alias `teamgit` dikirim tersamar (`s***@puti.ac.id`) di semua respons `/data/resource-aliases`; identitas belum terpetakan diberi `alias_ref` (HMAC, tidak bisa dibalik) dan dipetakan lewat `alias_ref`, sehingga email asli tidak pernah sampai ke browser. Isi `before`, `after`, `note`, dan `entity_id` di `/data/audit-log` juga disamarkan. Nilai asli tetap tersimpan untuk pencocokan identitas. | `tests/test_data_privacy.py` |
 
-Aturan untuk endpoint baru: data yang memuat email author commit (mis. staging commit di DIG-27) wajib melewati `mask_email` atau `mask_emails_deep` sebelum dikirim, dan pemetaan identitasnya memakai `alias_ref`.
+Aturan untuk endpoint baru: data yang memuat email author commit (`staging_commit`, DIG-27) wajib melewati `mask_email` atau `mask_emails_deep` sebelum dikirim, dan pemetaan identitasnya memakai `alias_ref`.
+
+## Kelola akun pengguna (DIG-243)
+
+| Kriteria | Kontrol | Tes |
+| --- | --- | --- |
+| Hanya Admin IT yang mengelola akun | Semua endpoint `/api/v1/users` memakai `user:manage`. Tidak ada pendaftaran mandiri; akun dibuat Admin IT. Menu Kelola user hanya tampil untuk pemegang izin itu. | `tests/test_user_admin_api.py`, `tests/test_access_matrix.py` |
+| Selalu ada akun yang bisa mengelola akun lain | Admin tidak bisa menonaktifkan akunnya sendiri atau melepas role yang memberi `user:manage` dari dirinya (409). Perubahan role atau status aktif mengunci baris akun Admin IT dan ditolak bila tidak tersisa satu pun Admin IT aktif, sehingga dua admin yang saling melepas bersamaan tidak menghabiskan admin. | `tests/test_user_admin_api.py` |
+| Password tidak bocor | Password minimal 8 karakter dan di-hash scrypt. Hash tidak pernah ada di respons maupun `audit_log`; reset hanya dicatat waktunya. | `tests/test_user_admin_api.py` |
+| Akun yang dicabut langsung tidak berlaku | Akun nonaktif ditolak saat login dan token lamanya ditolak di request berikutnya. **Risiko yang diterima:** reset password tidak mencabut token yang sudah terbit, jadi token itu tetap sah sampai kedaluwarsa (`ACCESS_TOKEN_EXPIRE_MINUTES`). Mitigasinya, akun yang disalahgunakan dinonaktifkan, yang langsung berlaku. | `tests/test_user_admin_api.py` |
+| Data anggota tidak tertukar | Satu anggota (D-02) hanya bisa tertaut ke satu akun (`uq_app_user_resource_id`); tautan yang sudah dipakai akun lain ditolak 409 dan ditandai di form. Akun ber-role Anggota Tim wajib ditautkan, karena Task saya dan heatmap miliknya disaring lewat tautan itu (DIG-19). | `tests/test_user_admin_api.py` |
+| Perubahan akun bisa ditelusuri | Pembuatan, perubahan nama, tautan anggota, role, status aktif, dan reset password dicatat di `audit_log` (entity `app_user`). | `tests/test_user_admin_api.py` |
 
 ## Tindak lanjut
 

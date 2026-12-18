@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.health import router as health_router
 from app.modules.auth.router import router as auth_router
+from app.modules.auth.user_router import router as user_router
 from app.modules.data.holiday_calendar_router import router as holiday_calendar_router
 from app.modules.data.import_job_router import router as import_job_router
 from app.modules.data.router import router as data_router
@@ -17,6 +18,7 @@ from app.modules.simulasi.router import router as simulasi_router
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
+api_router.include_router(user_router)
 api_router.include_router(data_router)
 api_router.include_router(holiday_calendar_router)
 api_router.include_router(takeover_router)

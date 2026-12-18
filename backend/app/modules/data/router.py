@@ -53,6 +53,11 @@ from app.modules.data.project_plan_router import router as project_plan_router  
 
 router.include_router(project_plan_router)
 
+# Unggah riwayat commit TeamGit ke staging (DIG-27) juga di modul terpisah.
+from app.modules.data.teamgit_router import router as teamgit_router  # noqa: E402
+
+router.include_router(teamgit_router)
+
 # Laporan kualitas data dan baris ditolak per impor (DIG-146) juga di modul terpisah.
 from app.modules.data.quality_router import router as quality_router  # noqa: E402
 
@@ -62,6 +67,11 @@ router.include_router(quality_router)
 from app.modules.data.audit_router import router as audit_router  # noqa: E402
 
 router.include_router(audit_router)
+
+# ETL staging ke tabel final (DIG-29) juga di modul terpisah.
+from app.modules.data.etl_router import router as etl_router  # noqa: E402
+
+router.include_router(etl_router)
 
 # Ekspor 11 CSV final sources untuk tWinner (DIG-193) juga di modul terpisah.
 from app.modules.data.final_sources_export import router as final_sources_router  # noqa: E402

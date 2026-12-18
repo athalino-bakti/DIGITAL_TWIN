@@ -22,9 +22,9 @@ Setiap peserta memakai akun sesuai perannya. Akun dibuat Admin IT di staging seb
 | `uat_anggota` | `anggota_tim` | Anggota tim pengembang | Ditautkan ke anggota yang punya task berjalan, isi `--resource-id` dengan ID anggota yang dipilih fasilitator |
 | `uat_admdata` | `admin_data` | System Analyst PuTI | Peran Admin Data saja, untuk menguji fungsi pengelolaan data |
 | `uat_sa_admdata` | `system_analyst` dan `admin_data` | System Analyst PuTI | Gabungan seperti di PuTI, karena SA merangkap Admin Data. Dipakai di UAT-08: tab Beban non-proyek butuh `workload:read_all` (dimiliki SA), sedangkan impor dan tambah beban butuh `import:run` dan `master_data:write` (dimiliki Admin Data) |
-| `uat_adminit` | `admin_it` | Tim J&C | Hanya untuk skenario ketersediaan layanan |
+| `uat_adminit` | `admin_it` | Tim J&C | Membuat akun uji lain lewat halaman Kelola user, serta skenario UAT-22 dan UAT-23 |
 
-Perintah di server staging (password diminta lewat prompt):
+Akun `uat_adminit` dibuat lewat perintah di server staging, lalu akun lain cukup dibuat Admin IT lewat halaman **Kelola user** (DIG-243). Perintah di server (password diminta lewat prompt):
 
 ```bash
 docker compose -f compose.prod.yaml --env-file staging.env exec -it api python -m app.modules.auth.create_user --username uat_anggota --full-name "Peserta UAT Anggota" --resource-id <ID anggota>
@@ -93,6 +93,7 @@ Fungsi yang dibangun pada Iterasi 2 (minggu ke-10 sampai ke-12). Skenario UAT-14
 | UAT-20 | Anggota Tim | Memastikan data anggota lain tidak terbuka | 1. Login sebagai `uat_anggota`. 2. Periksa menu dan tab Data yang tampil. 3. Buka tab Task. 4. Ketik langsung alamat `/data/ketersediaan` di browser. 5. Ketik langsung alamat `/digital-twin`. | Menu Digital Twin, Simulasi, dan Evaluasi tidak tampil. Tab Beban non-proyek, Riwayat perubahan, Ketersediaan, Alias identitas, Impor dataset, Kualitas data, dan Pemetaan Trello tidak tampil. Tab Task hanya memuat task yang ditugaskan ke akun ini. Alamat `/data/ketersediaan` langsung dialihkan ke tab pertama yang boleh dibuka (Proyek), dan `/digital-twin` menampilkan halaman Tidak punya akses. | FR-12 | Security: confidentiality | DIG-18, DIG-19 |
 | UAT-21 | Kaur/Asman, System Analyst | Memastikan fungsi impor dan ubah master data hanya untuk Admin Data | 1. Login sebagai `uat_kaur`, lalu `uat_sa`. 2. Periksa tab Data yang tampil dan tombol tambah atau ubah. | Kedua peran dapat membaca proyek, anggota, dan task, tetapi tab Impor dataset, Alias identitas, dan Pemetaan Trello tidak tampil, dan tidak ada tombol ubah master data. | FR-12 | Security: confidentiality, integrity | DIG-18 |
 | UAT-22 | Admin IT | Memeriksa ketersediaan layanan | 1. Buka `/api/v1/health` dan `/api/v1/health/ready`. | Keduanya membalas `200`. `ready` menyatakan basis data terhubung. | FR-14 | Reliability: availability | DIG-49 |
+| UAT-23 | Admin IT | Mengelola akun pengguna | 1. Login sebagai `uat_adminit`, buka Kelola user. 2. Tambah akun dengan role System Analyst. 3. Ubah role akun tersebut, lalu reset password-nya. 4. Nonaktifkan akun itu dan coba login dengannya. 5. Coba lepas role Admin IT dari akun sendiri. 6. Login sebagai `uat_sa` dan buka alamat `/pengguna`. | Akun baru bisa login dengan role yang dipilih. Password lama tidak berlaku setelah reset. Akun nonaktif tidak bisa login. Langkah 5 ditolak dengan pesan. Menu Kelola user hanya tampil untuk Admin IT, dan `uat_sa` mendapat halaman Tidak punya akses. | FR-12 | Security: confidentiality, accountability | DIG-243 |
 
 ## Kriteria penerimaan
 
@@ -113,7 +114,7 @@ Skenario berikut bergantung pada story yang belum Done. Bila story tersebut belu
 | Skenario | Bergantung pada | Keterangan |
 | --- | --- | --- |
 | UAT-04 | DIG-29 (PR #61) | Transformasi staging ke tabel final |
-| UAT-06 | DIG-27 | Identitas riwayat commit baru muncul setelah impor TeamGit tersedia |
+| UAT-06 | DIG-27 | Identitas riwayat commit muncul setelah berkas `git log` diunggah lewat `POST /data/imports/teamgit` |
 | UAT-18 | DIG-43 | Heatmap sudah ada di main; story belum ditutup |
 | UAT-19 | DIG-44 (PR #62, DIG-191) | Paket CSV dan role basis data tWinner |
 | UAT-22 | DIG-49 | Membutuhkan server staging |
@@ -146,3 +147,4 @@ Tanggal: ______________ · Fasilitator: ______________ · Versi aplikasi (commit
 | UAT-20 | | | | | |
 | UAT-21 | | | | | |
 | UAT-22 | | | | | |
+| UAT-23 | | | | | |

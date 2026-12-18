@@ -66,6 +66,12 @@ OTHER_EXPECTED: dict[tuple[str, str], frozenset[Perm]] = {
     ("GET", "/api/v1/baseline-dss"): frozenset({Perm.BASELINE_READ}),
     ("POST", "/api/v1/baseline-dss"): frozenset({Perm.BASELINE_READ}),
     ("GET", "/api/v1/baseline-dss/candidates/{candidate_id}"): frozenset({Perm.BASELINE_READ}),
+    # Kelola akun pengguna (DIG-243): hanya Admin IT.
+    ("GET", "/api/v1/users"): frozenset({Perm.USER_MANAGE}),
+    ("POST", "/api/v1/users"): frozenset({Perm.USER_MANAGE}),
+    ("GET", "/api/v1/users/options"): frozenset({Perm.USER_MANAGE}),
+    ("PATCH", "/api/v1/users/{user_id}"): frozenset({Perm.USER_MANAGE}),
+    ("POST", "/api/v1/users/{user_id}/password"): frozenset({Perm.USER_MANAGE}),
 }
 
 # Nilai contoh untuk parameter path. Izin diperiksa sebelum isi permintaan, sehingga peran

@@ -25,6 +25,7 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/data/complexity-levels` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | GET | `/data/complexity-levels/mandays` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | PATCH | `/data/complexity-levels/{complexity_id}` | `master_data:write` | – | – | – | ✓ | – |
+| POST | `/data/etl/run` | `import:run` | – | – | – | ✓ | – |
 | GET | `/data/event-log` | `event_log:export` | – | ✓ | – | ✓ | – |
 | GET | `/data/event-log.xes` | `event_log:export` | – | ✓ | – | ✓ | – |
 | POST | `/data/event-log/rebuild` | `import:run` | – | – | – | ✓ | – |
@@ -38,6 +39,7 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/data/import-jobs` | `data_quality:read` | – | ✓ | – | ✓ | – |
 | GET | `/data/import-jobs/{job_id}` | `data_quality:read` | – | ✓ | – | ✓ | – |
 | POST | `/data/imports/project-plan` | `import:run` | – | – | – | ✓ | – |
+| POST | `/data/imports/teamgit` | `import:run` | – | – | – | ✓ | – |
 | GET | `/data/my-tasks` | `workload:read_own` | ✓ | ✓ | ✓ | – | – |
 | POST | `/data/my-tasks/{task_id}/events` | `change_event:write_own` | – | – | ✓ | – | – |
 | POST | `/data/my-tasks/{task_id}/events/{event_id}/resolve` | `change_event:write_own` | – | – | ✓ | – | – |
@@ -112,3 +114,8 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | POST | `/simulasi/scenarios/{scenario_id}/run` | `baseline:read` | ✓ | ✓ | – | – | – |
 | GET | `/simulasi/scenarios/{scenario_id}/run-preview` | `baseline:read` | ✓ | ✓ | – | – | – |
 | POST | `/simulasi/scenarios/{scenario_id}/save` | `baseline:read` | ✓ | ✓ | – | – | – |
+| GET | `/users` | `user:manage` | – | – | – | – | ✓ |
+| POST | `/users` | `user:manage` | – | – | – | – | ✓ |
+| GET | `/users/options` | `user:manage` | – | – | – | – | ✓ |
+| PATCH | `/users/{user_id}` | `user:manage` | – | – | – | – | ✓ |
+| POST | `/users/{user_id}/password` | `user:manage` | – | – | – | – | ✓ |

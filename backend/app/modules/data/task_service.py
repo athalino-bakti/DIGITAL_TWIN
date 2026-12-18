@@ -182,8 +182,11 @@ def update_task_status(
     db: Session, task_id: str, payload: TaskStatusUpdate, changed_by: int | None = None
 ) -> TaskRead:
     """Ubah status, tanggal aktual, atau DoD. Kolom yang berubah dicatat di `task_manual_change`
-    (source `status_update`) supaya impor berikutnya tidak menimpanya tanpa konfirmasi."""
-    task = db.get(Task, task_id)
+    (source `status_update`) supaya impor berikutnya tidak menimpanya tanpa konfirmasi.
+
+    Baris task dikunci (DIG-241), sama seperti jalur change request dan blocker, supaya dua
+    pembaruan bersamaan tidak mencatat `old_value` yang basi."""
+    task = db.get(Task, task_id, with_for_update=True)
     if task is None:
         raise TaskNotFoundError(task_id)
     changes = payload.model_dump(exclude_unset=True)
@@ -218,9 +221,10 @@ def update_task_planning(
 
     Estimasi di luar rentang hari level tidak ditolak, karena estimasi berasal dari kesepakatan
     tim di Project Plan; backlog hanya menandainya. Perubahan kompleksitas dicatat sebagai
-    perubahan manual supaya tidak tertimpa impor, dan keduanya masuk `audit_log`.
+    perubahan manual supaya tidak tertimpa impor, dan keduanya masuk `audit_log`. Baris task
+    dikunci seperti di `update_task_status` (DIG-241).
     """
-    task = db.get(Task, task_id)
+    task = db.get(Task, task_id, with_for_update=True)
     if task is None:
         raise TaskNotFoundError(task_id)
     changes = payload.model_dump(exclude_unset=True)

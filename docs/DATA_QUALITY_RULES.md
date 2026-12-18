@@ -25,6 +25,7 @@ Validator hanya menilai. Ia tidak mengubah nilai dan tidak menulis ke tabel mana
 | Workbook final sources | `sources.read_workbook` | Sheet `<tabel>` atau `<tabel>_csv` (dataset dummy dosbim), dipakai untuk uji lokal |
 | Tabel final sources di basis data | `sources.read_database` | Menangkap aturan yang lolos constraint: siklus, hari libur, rentang estimasi, `requested_by` |
 | Staging Trello | `sources.read_trello_cards` | Satu baris per kartu (nama terakhir) |
+| Staging commit TeamGit | `commits.upload_rows`, `commits.staged_rows` | Satu baris per blok commit di berkas unggahan, atau per commit yang tersimpan |
 | `import_job` dan staging | `currentness.measure` | Satu baris per sumber impor |
 
 Semua aturan baris berlaku untuk ketiga sasaran final sources. Untuk tabel di basis data, aturan yang sudah dijaga constraint selalu lolos.
@@ -59,7 +60,7 @@ Rincian aturan 010:
 
 ## Daftar aturan
 
-Kolom "Sasaran": CSV = CSV/workbook final sources, DB = tabel final sources, STG = staging, JOB = `import_job`. Semua aturan final sources berlaku untuk CSV dan DB.
+Kolom "Sasaran": CSV = CSV/workbook final sources, DB = tabel final sources, STG = staging, JOB = `import_job`, ETL = kandidat ETL DIG-134 dibandingkan dengan isi basis data. Semua aturan final sources berlaku untuk CSV dan DB.
 
 | rule_id | Tabel.kolom | Aturan | Karakteristik | Tingkat | Dasar | Constraint DB | Sasaran | Tiket |
 |---|---|---|---|---|---|---|---|---|
@@ -105,6 +106,7 @@ Kolom "Sasaran": CSV = CSV/workbook final sources, DB = tabel final sources, STG
 | DQ-TSK-011 | tasks.actual_finish | `actual_finish` butuh `actual_start` | consistency | tolak | kontrak §6, AC | ya | CSV, DB | DIG-141 |
 | DQ-TSK-012 | tasks.planned_start, planned_finish | Tidak jatuh di D-11 holidays | consistency | peringatan | AC, keputusan Davi | tidak | CSV, DB | DIG-141 |
 | DQ-TSK-013 | tasks.estimated_days | Dalam `min_days` s.d. `max_days` kompleksitasnya | consistency | peringatan | AC | tidak | CSV, DB | DIG-141 |
+| DQ-TSK-014 | tasks.task_id | `task_id` belum dipakai task milik proyek lain di basis data | consistency | tolak | review #61, kontrak §6 (`task_id` PK global) | tidak | ETL | DIG-134 |
 | DQ-DEP-001 | task_dependencies.* wajib | Kolom wajib tidak kosong | completeness | tolak | DD | ya | CSV, DB | DIG-140 |
 | DQ-DEP-002 | task_dependencies.dependency_id | Format `DEP-001` | consistency | tolak | kontrak §5 | ya | CSV, DB | DIG-140 |
 | DQ-DEP-003 | task_dependencies.dependency_type | Enum hard/soft | consistency | tolak | kontrak §6 | ya | CSV, DB | DIG-140 |
@@ -155,21 +157,34 @@ Kolom "Sasaran": CSV = CSV/workbook final sources, DB = tabel final sources, STG
 | DQ-HOL-005 | holidays.holiday_date | PK tidak ganda | consistency | tolak | AC | ya | CSV, DB | DIG-140 |
 | DQ-HOL-007 | holidays.holiday_date | Tanggal ISO | consistency | tolak | kontrak §5 | tidak | CSV, DB | DIG-141 |
 | DQ-TRL-001 | staging_trello_action.card_name | Kartu memuat kode `TSK-` atau `WLI-` di awal nama | completeness | peringatan | DIG-37 (kode task dari nama kartu), cacat `kode_task_hilang` | tidak | STG | DIG-143 |
+| DQ-GIT-001 | staging_commit.* wajib | Blok commit memuat `Author`, `Date`, dan pesan | completeness | tolak | AC DIG-27 | ya (NOT NULL) | STG | DIG-122 |
+| DQ-GIT-002 | staging_commit.commit_hash | Hash 40 atau 64 heksadesimal | consistency | tolak | format git | ya | STG | DIG-122 |
+| DQ-GIT-003 | staging_commit.committed_at | Tanggal ISO 8601 dengan zona waktu | consistency | tolak | `--date=iso-strict` | ya (tipe kolom) | STG | DIG-122 |
+| DQ-GIT-004 | staging_commit.author_email | Berbentuk email | consistency | tolak | DIG-24 (kunci identitas TeamGit) | tidak | STG | DIG-122 |
+| DQ-GIT-005 | staging_commit.commit_hash | Hash tidak ganda dalam satu berkas; kemunculan pertama dipakai | consistency | peringatan | PK `staging_commit` | ya (PK) | STG | DIG-122 |
+| DQ-GIT-006 | staging_commit.task_code | Kode task dikenal di D-05 | consistency | peringatan | cacat `fk_tidak_dikenal` | tidak | STG | DIG-123 |
+| DQ-GIT-007 | staging_commit.author_email | Penulis sudah dipetakan di `resource_alias` | traceability | peringatan | cacat `alias_berbeda` | tidak | STG | DIG-123 |
+| DQ-GIT-008 | staging_commit.task_code | Pesan atau branch memuat kode `TSK-` | completeness | peringatan | AC DIG-27 | tidak | STG | DIG-123 |
+| DQ-GIT-009 | staging_commit.task_code | Task milik proyek repositori yang sama | consistency | peringatan | AC DIG-27 | tidak | STG | DIG-123 |
+| DQ-GIT-010 | staging_commit.branch | Kode task berasal dari pesan, bukan hanya nama branch | traceability | peringatan | perilaku `git log --source` | tidak | STG | DIG-123 |
 | DQ-CUR-001 | import_job | Impor sukses terakhir per sumber paling lama 7 hari sebelum `as_of`, dan sumber pernah diimpor | currentness | peringatan | AC, kontrak §3 (ETL minimal mingguan) | tidak | JOB | DIG-143 |
 
 ## Perilaku penting
 
 - **Rujukan FK** diperiksa terhadap seluruh ID di dataset yang sama, termasuk baris yang ditolak. Penolakan tidak berantai. ETL DIG-134 yang memutuskan nasib baris yang merujuk baris tertolak.
+- **`task_id` lintas proyek (TSK-014)**: hanya berlaku di ETL, karena konteksnya kandidat satu proyek ditambah task yang sudah ada. Task milik proyek lain tidak diubah, dan dependensi serta assignment yang menunjuk `task_id` itu dilewati (`skipped_parent`). ETL tidak pernah mengubah `project_id` task yang sudah ada.
+- **Penyimpanan hasil per job**: menyimpan ulang hasil untuk satu `import_job` hanya mengganti `data_quality_result` dan `rejected_row` dari sumber yang sama. ETL menyimpan sumber `project_plan`, jadi hasil `quality.run --trello --job-id N` untuk job yang sama tetap ada.
 - **Baris ganda (005)**: kemunculan pertama dipertahankan, kemunculan berikutnya ditolak. Pesan menyebut apakah isinya identik, yaitu bentuk cacat `duplikat` dari generator.
 - **Siklus (012/013)**: graf memakai dependency hard dan soft, karena `propagate_delay` di modul CPM juga memakai keduanya. Per siklus, edge dengan `dependency_id` terbesar (paling akhir ditambahkan) ditolak, lalu diulang sampai graf bebas siklus. Edge lain di siklus yang sama mendapat peringatan.
 - **Tanggal** dibaca ketat per format sumber (`quality.dates`): ISO untuk final sources, `dd/mm/yyyy` untuk Project Plan. Nilai yang bisa ditebak tetapi bukan format sumbernya (`01/12/2026`, `28 Sep 2026`, `2026/09/09`) tetap pelanggaran. Aturan tanggal turunan (009, 011, 012, 013) dilewati bila tanggalnya sendiri tidak terbaca, karena pelanggarannya sudah tercatat di 007.
 - **Skor completeness** per tabel adalah sel wajib yang terisi dibagi seluruh sel wajib. Skor keseluruhan adalah jumlah sel wajib terisi semua tabel dibagi jumlah sel wajib semua tabel.
 - **Currentness** per sumber dihitung terhadap `as_of` supaya hasilnya deterministik:
   - `import_age_days`: `as_of` dikurangi tanggal (WIB) impor sukses terakhir;
-  - `data_age_days`: `as_of` dikurangi aksi terbaru di staging (hanya Trello);
-  - `source_lag_days`: impor terakhir dikurangi aksi terbaru (hanya Trello).
+  - `data_age_days`: `as_of` dikurangi aksi atau commit terbaru di staging (Trello dan TeamGit);
+  - `source_lag_days`: impor terakhir dikurangi aksi atau commit terbaru (Trello dan TeamGit).
 
-  Project Plan tidak punya cap waktu pembaruan sumber, dan TeamGit belum punya staging. Keduanya hanya dinilai dari umur impornya.
+  Project Plan tidak punya cap waktu pembaruan sumber, jadi hanya dinilai dari umur impornya.
+- **Commit TeamGit (GIT)**: hanya blok yang tidak terbaca (001 sampai 004) yang ditolak. Commit lain tetap disimpan dengan peringatan, lalu bisa diperiksa ulang dengan `python -m app.modules.data.quality.run --teamgit` setelah task atau alias-nya ada. Alamat surel di temuan selalu tersamar.
 
 ## Di luar cakupan
 
@@ -177,7 +192,7 @@ Kolom "Sasaran": CSV = CSV/workbook final sources, DB = tabel final sources, STG
 |---|---|
 | Akhir pekan pada `planned_start`/`planned_finish` | Keputusan Davi: AC hanya menyebut D-11 holidays. Dataset dosbim memuat 689 tanggal rencana di akhir pekan. |
 | `alias_berbeda` (PIC, akun Trello kedua, email Git) | Pencocokan identitas ada di DIG-24 dan DIG-131 |
-| Cacat staging Project Plan dan TeamGit | Adapter staging Project Plan menunggu DIG-25 masuk `main` (tiket lanjutan). TeamGit belum punya staging (DIG-27). |
+| Cacat staging Project Plan | Adapter staging Project Plan menunggu DIG-25 masuk `main` (tiket lanjutan) |
 | Duplikat aksi Trello | Dicegah PK `staging_trello_action` |
 | `ex_availability_no_overlap`, `uq_projects_active_priority` | Dijaga constraint basis data, belum diperiksa validator |
 | Jejak audit berbasis `audit_log` | Menunggu tabel `audit_log` (DIG-222). D-09 tidak punya kolom pencatat. |
