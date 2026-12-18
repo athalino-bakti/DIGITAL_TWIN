@@ -25,6 +25,7 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | GET | `/data/complexity-levels` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | GET | `/data/complexity-levels/mandays` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | PATCH | `/data/complexity-levels/{complexity_id}` | `master_data:write` | – | – | – | ✓ | – |
+| POST | `/data/etl/run` | `import:run` | – | – | – | ✓ | – |
 | GET | `/data/event-log` | `event_log:export` | – | ✓ | – | ✓ | – |
 | GET | `/data/event-log.xes` | `event_log:export` | – | ✓ | – | ✓ | – |
 | POST | `/data/event-log/rebuild` | `import:run` | – | – | – | ✓ | – |
