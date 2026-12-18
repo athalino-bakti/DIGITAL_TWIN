@@ -112,3 +112,8 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | POST | `/simulasi/scenarios/{scenario_id}/run` | `baseline:read` | ✓ | ✓ | – | – | – |
 | GET | `/simulasi/scenarios/{scenario_id}/run-preview` | `baseline:read` | ✓ | ✓ | – | – | – |
 | POST | `/simulasi/scenarios/{scenario_id}/save` | `baseline:read` | ✓ | ✓ | – | – | – |
+| GET | `/users` | `user:manage` | – | – | – | – | ✓ |
+| POST | `/users` | `user:manage` | – | – | – | – | ✓ |
+| GET | `/users/options` | `user:manage` | – | – | – | – | ✓ |
+| PATCH | `/users/{user_id}` | `user:manage` | – | – | – | – | ✓ |
+| POST | `/users/{user_id}/password` | `user:manage` | – | – | – | – | ✓ |

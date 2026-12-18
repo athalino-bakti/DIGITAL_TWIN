@@ -1,4 +1,4 @@
-"""Atur peran aplikasi seorang pengguna dari terminal (sampai halaman kelola akun tersedia).
+"""Atur peran aplikasi pengguna dari terminal. Bisa juga lewat halaman Kelola user (DIG-243).
 
 Dari folder backend:
     python -m app.modules.auth.set_roles --list
