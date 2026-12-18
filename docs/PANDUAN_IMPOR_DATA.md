@@ -1,9 +1,11 @@
 # Panduan impor data (DIG-219)
 
-Panduan ini menjelaskan cara memasukkan data sumber PuTI ke aplikasi Digital Twin.
+Panduan ini menjelaskan cara memasukkan data sumber PuTI ke aplikasi Digital Twin, memuatnya ke
+final sources, dan memeriksa kualitasnya. Isinya mengikuti aplikasi per 18 Desember 2026.
 
 - **Bagian A** untuk **Administrator Data** yang mengimpor data lewat halaman **Data**.
-- **Bagian B** untuk **admin** yang mengelola server: akun, kredensial, jadwal impor, dan pemantauan.
+- **Bagian B** untuk **admin**: akun dan peran (Admin IT), kredensial, jadwal impor, ETL, dan
+  pemantauan di server.
 
 Rincian teknis pipeline ada di [IMPORT_PIPELINE.md](IMPORT_PIPELINE.md), konektor Trello di
 [TRELLO_API.md](TRELLO_API.md), dan aturan kualitas data di
@@ -18,10 +20,12 @@ Rincian teknis pipeline ada di [IMPORT_PIPELINE.md](IMPORT_PIPELINE.md), konekto
 | Pemetaan list Trello | Diisi manual setelah impor Trello | `trello_list_mapping` | Data > Pemetaan Trello |
 | Alias identitas | Diisi manual | `resource_alias` | Data > Alias identitas |
 | Beban non-proyek (D-08) | Unggah CSV | `workload_items` | Data > Beban non-proyek > Impor CSV |
+| Hari libur (D-11) | Ambil dari Google Calendar, atau isi manual | `holidays` | Data > Hari libur |
+| Staging ke final sources | ETL, dijalankan dari API atau server | `tasks`, `task_dependencies`, `assignments` | Dijalankan admin atau Administrator Data (Bagian B.4) |
 
-Data Project Plan dan Trello masuk ke **staging** apa adanya. Normalisasi dan pemuatan ke
-final sources D-05 sampai D-08 dikerjakan ETL (DIG-29), lalu validasi kualitas data (DIG-31)
-menandai baris yang bermasalah.
+Data Project Plan dan Trello masuk ke **staging** apa adanya. Validasi kualitas data (DIG-31)
+memeriksa setiap impor, lalu ETL (DIG-29) menormalisasi dan memuatnya ke final sources. Hasil
+validasi bisa dilihat di **Data > Kualitas data** (A.8).
 
 ---
 
@@ -34,18 +38,22 @@ menandai baris yang bermasalah.
 | Unggah Project Plan, pemetaan list Trello | `import:run` | Administrator Data |
 | Alias identitas | `master_data:write` | Administrator Data |
 | Impor CSV beban non-proyek | `import:run` untuk tombol **Impor CSV**, ditambah `workload:read_all` untuk membuka tab **Beban non-proyek** | Administrator Data **dan** System Analyst (atau Kaur/Asman) |
-| Melihat riwayat job impor | `data_quality:read` | Administrator Data, System Analyst |
+| Melihat riwayat job impor dan tab **Kualitas data** | `data_quality:read` | Administrator Data, System Analyst |
+| Menjalankan ETL lewat API | `import:run` | Administrator Data |
+| Mengambil atau mengubah hari libur | `master_data:write` | Administrator Data |
 
 Tab yang tidak sesuai peran akun tidak ditampilkan. Bila tab yang dibutuhkan tidak muncul,
 minta admin menambahkan perannya (Bagian B.1).
 
 ### A.2 Urutan kerja yang disarankan
 
-1. Pastikan master data sudah lengkap: proyek (D-01) dan anggota (D-02).
+1. Pastikan master data sudah lengkap: proyek (D-01) dan anggota (D-02). Di awal tahun, isi
+   hari libur tahun itu (A.7).
 2. Minta admin menjalankan impor Trello (Bagian B.3), lalu petakan list Trello (A.4).
 3. Unggah Project Plan setiap proyek (A.3).
 4. Petakan alias identitas yang belum dikenali (A.5).
 5. Impor beban non-proyek bila ada (A.6).
+6. Jalankan ETL (B.4), lalu periksa hasilnya di **Data > Kualitas data** (A.8).
 
 Alias dan pemetaan list cukup diisi sekali. Setelah impor berikutnya, cek lagi apakah ada
 list atau identitas baru yang belum dipetakan.
@@ -137,7 +145,41 @@ Menu **Data > Beban non-proyek**, tombol **Impor CSV**.
 4. Bila semua baris benar, klik **Impor**. Baris dengan `item_id` yang sudah ada akan diperbarui,
    dan `item_id` kosong diberi nomor otomatis, jadi impor ulang tidak menggandakan data.
 
-### A.7 Pesan yang sering muncul
+### A.7 Hari libur dari Google Calendar
+
+Menu **Data > Hari libur**. Hari libur dipakai untuk menghitung hari kerja di heatmap beban,
+mandays, dan jadwal.
+
+1. Pilih tahun dengan tombol **‹** dan **›**.
+2. Klik **Ambil dari Google Calendar**. Aplikasi mengambil daftar libur Indonesia tahun itu dan
+   menampilkannya dulu untuk ditinjau, belum disimpan.
+3. Libur nasional sudah tercentang. Perayaan (ditandai "perayaan, bukan hari libur") tidak
+   dicentang otomatis; centang hanya bila memang libur di PuTI. Tanggal yang sudah tercatat
+   ditandai "sudah tercatat" dan tidak diubah. Cocokkan dengan SKB tiga menteri sebelum
+   menyimpan.
+4. Klik **Simpan N hari libur**.
+5. Cuti bersama atau libur khusus yang tidak ada di Google Calendar ditambahkan lewat
+   **Tambah manual**. Hari libur yang salah bisa diubah atau dihapus dari tabel.
+
+Bila muncul pesan bahwa kunci Google Calendar belum diisi, minta admin mengisi
+`GOOGLE_CALENDAR_API_KEY` (B.2). Sambil menunggu, hari libur tetap bisa diisi manual.
+
+### A.8 Memeriksa kualitas data
+
+Menu **Data > Kualitas data**. Tab ini menampilkan hasil validasi impor terakhir tiap sumber
+terhadap aturan Data Dictionary, dikelompokkan menurut karakteristik ISO/IEC 25012.
+
+1. Pilih sumber: **Project Plan**, **Trello**, atau **TeamGit** (terisi setelah impor TeamGit
+   tersedia).
+2. Ringkasan menunjukkan jumlah baris yang lolos, ditolak, dan diberi peringatan. Baris yang
+   **ditolak** tidak masuk ke tabel final; baris dengan **peringatan** tetap masuk.
+3. Di **Hasil per aturan**, klik **Lihat baris** untuk melihat baris yang melanggar aturan itu.
+4. Di **Baris ditolak dan peringatan**, saring per level atau karakteristik. Perbaiki baris di
+   berkas sumber, lalu impor ulang dan jalankan ETL lagi.
+
+Arti setiap kode aturan (`DQ-...`) ada di [DATA_QUALITY_RULES.md](DATA_QUALITY_RULES.md).
+
+### A.9 Pesan yang sering muncul
 
 | Pesan | Penyebab | Yang dilakukan |
 | --- | --- | --- |
@@ -150,6 +192,8 @@ Menu **Data > Beban non-proyek**, tombol **Impor CSV**.
 | Impor Project Plan lain sedang berjalan | Ada unggahan lain yang belum selesai | Tunggu sebentar lalu klik impor lagi |
 | Kegagalan tercatat di riwayat job impor | Impor gagal setelah pratinjau | Ulangi pratinjau; bila tetap gagal, kirim nomor job ke admin |
 | API belum terhubung | Server API mati atau jaringan terputus | Hubungi admin |
+| Kunci Google Calendar belum diisi | `GOOGLE_CALENDAR_API_KEY` kosong di server | Isi hari libur manual, minta admin mengisi kunci (B.2) |
+| Belum ada impor yang divalidasi (tab Kualitas data) | Belum ada impor sukses untuk sumber itu | Impor dulu sumbernya, lalu buka lagi tab ini |
 
 ---
 
@@ -165,17 +209,36 @@ docker compose -f compose.prod.yaml --env-file staging.env exec api python -m ap
 
 ### B.1 Akun dan peran
 
+Akun dikelola **Admin IT** lewat menu **Kelola user** (DIG-243). Aplikasi tidak punya
+pendaftaran mandiri; setiap akun dibuat oleh Admin IT.
+
+1. Klik **Tambah akun**, isi username (3 sampai 50 karakter: huruf kecil, angka, titik, `_`
+   atau `-`), nama, **password awal** dua kali (minimal 8 karakter), lalu centang perannya.
+2. Isi **tautan anggota** bila akun milik anggota tim. Akun ber-peran **Anggota Tim** wajib
+   ditautkan, karena Task saya dan heatmap miliknya disaring lewat tautan itu. Satu anggota hanya
+   bisa tertaut ke satu akun; anggota yang sudah dipakai akun lain tidak bisa dipilih.
+3. Untuk mengubah nama, peran, atau tautan, klik **Ubah** di baris akun.
+4. **Reset password** mengganti password akun itu. Token yang sudah terbit tetap berlaku sampai
+   kedaluwarsa; bila akun disalahgunakan, **nonaktifkan** akunnya, yang langsung menolak login
+   dan token.
+5. Admin tidak bisa menonaktifkan akunnya sendiri atau melepas peran Admin IT dari dirinya, dan
+   harus selalu tersisa minimal satu Admin IT aktif.
+
+Peran yang dibutuhkan tiap pekerjaan ada di A.1. Setiap perubahan akun tercatat di `audit_log`.
+
+Akun Admin IT pertama, atau pemulihan bila tidak ada Admin IT yang bisa login, dibuat dari
+terminal server:
+
 ```bash
 python -m app.modules.auth.create_user --username davi --full-name "Davi Ardian"
 python -m app.modules.auth.set_roles --list
-python -m app.modules.auth.set_roles --username davi --role admin_data --role system_analyst
+python -m app.modules.auth.set_roles --username davi --role admin_it
 ```
 
 Di Docker, `create_user` butuh `exec -it` karena password diminta lewat prompt. `set_roles`
-mengganti seluruh peran akun, jadi sebutkan semua peran yang ingin dipertahankan. Peran yang
-dibutuhkan tiap pekerjaan ada di A.1.
+mengganti seluruh peran akun, jadi sebutkan semua peran yang ingin dipertahankan.
 
-### B.2 Kredensial Trello
+### B.2 Kredensial Trello dan Google Calendar
 
 1. Buat API key dan token dengan scope **read** di <https://trello.com/app-key>.
 2. Isi pengaturan berikut. Di lokal lewat `backend/.env`. Di server, simpan key dan token
@@ -189,6 +252,7 @@ dibutuhkan tiap pekerjaan ada di A.1.
    | `TRELLO_API_KEY` | | Ya |
    | `TRELLO_API_TOKEN` | | Ya |
    | `NOTIFY_WEBHOOK_URL` | Incoming webhook Slack, Discord, Google Chat, atau Mattermost | Ya |
+   | `GOOGLE_CALENDAR_API_KEY` | API key Google Cloud, dibatasi ke Google Calendar API saja | Ya |
 
 3. Uji koneksi dari server yang akan menjalankan impor:
 
@@ -221,11 +285,35 @@ ada di [IMPORT_PIPELINE.md](IMPORT_PIPELINE.md#menjadwalkan-di-server-staging-di
 Pengaturan retry: `IMPORT_MAX_ATTEMPTS` (bawaan 3), `IMPORT_RETRY_DELAY_SECONDS` (bawaan 60),
 dan `IMPORT_STALE_MINUTES` (bawaan 120).
 
-### B.4 Memantau job impor
+### B.4 Menjalankan ETL ke final sources
+
+ETL memuat batch Project Plan sukses terakhir tiap proyek, digabung dengan riwayat Trello, ke
+`tasks`, `task_dependencies`, dan `assignments`. Belum ada tombol di aplikasi; ETL dijalankan
+lewat API atau terminal server, dan aman diulang.
+
+- API (izin `import:run`): `POST /api/v1/data/etl/run?project_id=PRJ-001`. Tanpa `project_id`,
+  semua proyek yang punya batch dimuat. Proyek tanpa batch Project Plan sukses menjawab 404.
+- Terminal:
+
+  ```bash
+  python -m app.modules.data.etl.run --project PRJ-001
+  python -m app.modules.data.etl.run --all
+  ```
+
+  Semua proyek dimuat dalam satu transaksi: gagal di tengah berarti tidak ada yang tersimpan.
+  Kode keluar `0` berhasil, `1` bila ada proyek tanpa batch Project Plan.
+
+Laporan per proyek memuat jumlah baris yang ditambah, diperbarui, tidak berubah, dan ditolak,
+identitas yang belum dipetakan, serta **konflik** dengan perubahan manual. Perubahan yang dibuat
+di aplikasi (status task, kompleksitas, change request, blocker) tidak ditimpa ETL; kolom itu
+dilaporkan sebagai konflik. Status, tanggal mulai, tanggal selesai aktual, dan DoD ditahan
+bersama bila salah satunya konflik, supaya tidak tercampur menjadi kombinasi yang tidak valid.
+
+### B.5 Memantau job impor
 
 - API: `GET /api/v1/data/import-jobs?source=trello&status=failed&limit=20` dan
   `GET /api/v1/data/import-jobs/{job_id}` (izin `data_quality:read`). Sumber yang tersedia:
-  `trello` dan `project_plan`.
+  `trello` dan `project_plan` (`teamgit` menyusul bersama impor TeamGit).
 - Basis data:
 
   ```sql
@@ -248,10 +336,11 @@ dan `IMPORT_STALE_MINUTES` (bawaan 120).
 | Kode keluar `2` terus-menerus | Job lama macet berstatus `running` | Tunggu melewati `IMPORT_STALE_MINUTES`, lalu jalankan ulang |
 | Unggahan Project Plan gagal dengan nomor job | Struktur berkas rusak | Lihat `error` job tersebut, minta pengunggah memperbaiki berkas |
 
-### B.5 Memeriksa kualitas data (sementara lewat CLI)
+### B.6 Memeriksa kualitas data lewat terminal
 
-Sampai laporan kualitas data tersedia di aplikasi (DIG-146, DIG-147), validator dijalankan dari
-terminal. Validator hanya membaca dan tidak mengubah data.
+Laporan kualitas data sudah tersedia di **Data > Kualitas data** (A.8). Validator juga bisa
+dijalankan dari terminal, misalnya untuk as-of tertentu atau untuk diolah di spreadsheet.
+Validator hanya membaca dan tidak mengubah data.
 
 ```bash
 python -m app.modules.data.quality.run --database --trello --currentness --as-of 2026-11-22 --out hasil-kualitas
@@ -264,7 +353,9 @@ Folder `--out` berisi `ringkasan.csv`, `temuan.csv`, `baris_ditolak.csv`, `kelen
 
 - **Ekspor JSON Trello** belum bisa diunggah dari aplikasi; impor Trello hanya lewat Trello API
   (B.3).
-- **Impor riwayat commit TeamGit** belum tersedia (DIG-27). Alias sumber TeamGit sudah bisa diisi
-  lebih dulu.
-- **ETL ke final sources** (DIG-29) dan **laporan kualitas data di aplikasi** (DIG-146, DIG-147)
-  masih dikerjakan. Sampai keduanya selesai, data hasil impor baru tersimpan di staging.
+- **Impor riwayat commit TeamGit** (DIG-27) masih dalam review. Alias sumber TeamGit sudah bisa
+  diisi lebih dulu.
+- **ETL** belum punya tombol di aplikasi; dijalankan lewat API atau terminal (B.4).
+- **Konfirmasi konflik** antara perubahan manual dan impor (pertahankan nilai aplikasi atau ambil
+  nilai impor) belum ada di aplikasi (DIG-242). Sampai itu tersedia, kolom yang konflik tetap
+  memakai nilai aplikasi sampai nilai impor menyusul atau diubah lagi lewat form.
