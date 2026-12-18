@@ -228,8 +228,50 @@ def test_open_manual_change_is_not_overwritten(db, setup):
     db.commit()
     assert db.get(Task, "TSK-0001").status == "blocked"
     assert report.conflicts == [
-        {"task_id": "TSK-0001", "field": "status", "current": "blocked", "incoming": "in_progress"}
+        {
+            "task_id": "TSK-0001",
+            "field": "status",
+            "current": "blocked",
+            "incoming": "in_progress",
+            "held_with": None,
+        }
     ]
+
+
+DONE = {"status_label": "Selesai", "actual_start": "02/11/2026", "actual_finish": "04/11/2026"}
+
+
+def load_one(db, setup, values):
+    row = ROW | {"task_code": "TSK-0001", "task_name": "API cuti", "pic": "Sari Puspitasari"}
+    batch(db, setup["project"], [row | values])
+    report = run_project(db, setup["project"])
+    db.commit()
+    db.expire_all()
+    return db.get(Task, "TSK-0001"), report
+
+
+def test_reopened_task_loses_dod_without_manual_change(db, setup):
+    task, _ = load_one(db, setup, DONE)
+    task.dod_fulfilled = True  # misalnya dari dataset, tanpa catatan perubahan manual
+    db.commit()
+    task, _ = load_one(db, setup, DONE)
+    assert task.dod_fulfilled is True
+    task, report = load_one(db, setup, {"actual_start": "02/11/2026"})
+    assert (task.status, task.actual_finish, task.dod_fulfilled) == ("in_progress", None, False)
+    assert report.conflicts == []
+
+
+def test_manual_dod_holds_the_status_group_and_reports_held_with(client, db, setup):
+    load_one(db, setup, DONE)
+    response = client.patch(f"{DATA}/tasks/TSK-0001/status", json={"dod_fulfilled": True})
+    assert response.status_code == 200, response.text
+    task, report = load_one(db, setup, {"actual_start": "02/11/2026"})
+    assert (task.status, task.dod_fulfilled) == ("done", True)
+    assert {c["field"]: c["held_with"] for c in report.conflicts} == {
+        "dod_fulfilled": None,
+        "status": "dod_fulfilled",
+        "actual_finish": "dod_fulfilled",
+    }
 
 
 def test_task_id_of_other_project_is_rejected_and_left_alone(client, db, setup):

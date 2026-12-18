@@ -309,7 +309,12 @@ def upsert_tasks(db, rows, job_id, report, actor: AppUser | None = None) -> None
             _audit(db, "insert", "tasks", task_id, job_id, after=incoming)
             report.inserted["tasks"] += 1
             continue
-        incoming.pop("dod_fulfilled")  # tidak ada sumber; nilai dari aplikasi dipertahankan
+        # Impor tidak punya sumber DoD, jadi nilai dari aplikasi dipertahankan. Pengecualiannya
+        # bila impor membuka lagi task: DoD terpenuhi tidak sah pada task yang belum selesai.
+        if task.dod_fulfilled and incoming["status"] != "done":
+            incoming["dod_fulfilled"] = False
+        else:
+            incoming.pop("dod_fulfilled")
         incoming.pop("project_id")  # ETL tidak memindahkan task; beda proyek ditolak DQ-TSK-014
         current = {c: getattr(task, c) for c in incoming}
         merge = merge_task_import(current, incoming, pending.get(task_id, {}))
@@ -317,7 +322,7 @@ def upsert_tasks(db, rows, job_id, report, actor: AppUser | None = None) -> None
         for conflict in merge.conflicts:
             report.conflicts.append(
                 {"task_id": task_id, "field": conflict.field, "current": conflict.current,
-                 "incoming": conflict.incoming}
+                 "incoming": conflict.incoming, "held_with": conflict.held_with}
             )  # fmt: skip
         if not merge.updates:
             report.unchanged["tasks"] += 1
