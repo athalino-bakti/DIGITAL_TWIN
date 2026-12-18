@@ -19,7 +19,8 @@ ada, peran tidak cocok, anggota sudah keluar tim atau dirotasi dari proyek task)
   dengan sisa effort-nya. Dengan `return_on`, task yang belum selesai kembali ke pemilik
   sebelumnya mulai tanggal itu (pengganti selama cuti). Task yang sudah selesai, dibatalkan,
   atau on hold dilewati dan dicatat. Ketidakhadiran pemilik baru berlaku seperti biasa: task
-  menunggunya.
+  menunggunya. Dengan `covers`, task pool yang sedang dipegang anggota yang digantikan ikut
+  dialihkan bila pemilik baru memegang perannya.
 - `AssistTask` menambahkan penolong pada task mulai `from_date`, sampai task selesai. Pemilik
   task tidak berubah. Penolong mengerjakan task-nya sendiri lebih dulu dan membantu dengan
   kapasitas bebas yang tersisa (`sim_scheduler`); syarat perannya sama dengan `ReassignTasks`,
@@ -32,7 +33,15 @@ from datetime import date
 from typing import Any
 
 from app.modules.simulasi.sim_rules import AppliedScenario
-from app.modules.simulasi.sim_world import Assist, SimResource, SimTask, SimWorld, Transfer
+from app.modules.simulasi.sim_world import (
+    Assist,
+    Handover,
+    HeldBy,
+    SimResource,
+    SimTask,
+    SimWorld,
+    Transfer,
+)
 
 
 @dataclass(frozen=True)
@@ -43,6 +52,7 @@ class ReassignTasks:
     to_resource_id: str
     from_date: date
     return_on: date | None = None
+    covers: HeldBy | None = None
 
     def as_json(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -53,6 +63,8 @@ class ReassignTasks:
         }
         if self.return_on is not None:
             data["return_on"] = self.return_on.isoformat()
+        if self.covers is not None:
+            data["covers_resource_id"] = self.covers.resource_id
         return data
 
 
@@ -107,6 +119,16 @@ def _reassign(applied: AppliedScenario, action: ReassignTasks) -> None:
             task.transfers.append(Transfer(action.return_on, previous))
             returned.append(f"{task.task_id} ke {previous}")
     applied.targets.add_tasks(w, [t.task_id for t in moving])
+    if action.covers is not None:
+        w.handovers.append(
+            Handover(action.from_date, action.covers, resource.resource_id, action.return_on)
+        )
+        applied.targets.resources.add(resource.resource_id)
+        applied.notes.append(
+            f"Respons: task dari pool yang sedang dipegang {action.covers.resource_id} pada "
+            f"{action.from_date.isoformat()} juga dilanjutkan {resource.resource_id} bila "
+            "perannya cocok."
+        )
     if moving:
         applied.targets.resources.add(resource.resource_id)
         applied.notes.append(

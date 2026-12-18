@@ -112,14 +112,17 @@ from app.modules.simulasi.sim_actions import (
     holds_role,
 )
 from app.modules.simulasi.sim_resolution import (
+    absence_cover,
     absence_return,
     absence_tasks,
     added_tasks,
     independent_tasks,
     open_tasks,
+    rotation_cover,
     rotation_tasks,
 )
 from app.modules.simulasi.sim_world import (
+    HeldBy,
     SimResource,
     SimTask,
     SimWorld,
@@ -384,6 +387,7 @@ def absence_options(p: MemberAbsenceParams, context: LeverContext) -> Iterator[L
         absence_days=days,
         absence_label=f"periode ketidakhadiran {p.resource_id}",
         return_on=absence_return(p),
+        covers=absence_cover(p),
     )
 
 
@@ -394,7 +398,9 @@ def rotation_options(p: MemberRotationParams, context: LeverContext) -> Iterator
         raise NoLeverError(
             f"Tidak ada task yang dilepas {p.resource_id} pada {p.transfer_date.isoformat()}"
         )
-    yield from _reassignments(context, tasks, p.transfer_date, exclude={p.resource_id})
+    yield from _reassignments(
+        context, tasks, p.transfer_date, exclude={p.resource_id}, covers=rotation_cover(p)
+    )
 
 
 def overrun_options(p: TaskOverrunParams, context: LeverContext) -> Iterator[LeverOption]:
@@ -444,6 +450,7 @@ def _reassignments(
     absence_days: list[date] | None = None,
     absence_label: str = "",
     return_on: date | None = None,
+    covers: HeldBy | None = None,
     prefix: str = "",
 ) -> Iterator[LeverOption]:
     """Satu opsi per anggota yang dapat mengambil setiap kelompok peran `tasks` mulai `on`."""
@@ -461,7 +468,7 @@ def _reassignments(
             role_text = f" untuk {role}" if len(groups) > 1 else ""
             yield LeverOption(
                 resource.resource_id,
-                actions=(ReassignTasks(task_ids, resource.resource_id, on, return_on),),
+                actions=(ReassignTasks(task_ids, resource.resource_id, on, return_on, covers),),
                 excluded_reason=reason,
                 label=f"{prefix}{_name(resource)}{role_text}",
             )
