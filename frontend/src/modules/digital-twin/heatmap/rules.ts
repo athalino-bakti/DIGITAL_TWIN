@@ -98,6 +98,13 @@ export function capacityFormula(detail: Pick<HeatmapCellDetail, 'capacity_refere
   return `Kapasitas peran ${number2(detail.capacity_reference)} × ${available_days}/${detail.working_days} hari tersedia × faktor onboarding ${number2(onboarding_factor)} = ${number2(capacity)}.`;
 }
 
+/** Catatan versi formula RLI di heatmap dan kartu overload (DIG-186). */
+export function formulaNote(provisional: boolean, version: string): string {
+  return provisional
+    ? `Formula RLI masih provisional (${version}) sampai disepakati tWinner. Angka dan batas kategori bisa berubah.`
+    : `Formula RLI versi ${version}. Bobot dan batas kategori adalah asumsi tim J&C dan tWinner, belum dikalibrasi dengan data PuTI.`;
+}
+
 /** Mandays task minggu ini dibanding hari tersedia. */
 export function mandaysText(detail: Pick<HeatmapCellDetail, 'mandays_total' | 'cell'>): string {
   const available = detail.cell.available_days;

@@ -163,7 +163,7 @@ def test_overload_card_counts_current_week(client, db, data):
     assert [r["resource_name"] for r in card["items"]] == ["Fajar Overload"]
     assert card["items"][0]["rli"] > 1
     assert card["items"][0]["category"] in ("overload", "overload_berat")
-    assert card["provisional"] is True
+    assert (card["formula_version"], card["provisional"]) == ("2026-12", False)
 
     heatmap = client.get(
         "/api/v1/digital-twin/workload-heatmap", params={"as_of": AS_OF, "weeks": 1}

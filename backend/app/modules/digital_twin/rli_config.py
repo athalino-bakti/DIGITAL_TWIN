@@ -1,14 +1,18 @@
-"""Konstanta asumsi formula Resource Load Index (DIG-186, provisional).
+"""Konstanta formula Resource Load Index, versi final 2026-12 (DIG-186).
 
-Semua angka di sini masih asumsi J&C sampai disepakati tWinner (USULAN_FORMULA_RLI.md bagian 5).
-Ganti di modul ini saja; logika di `rli.py` tidak perlu disentuh.
+Formula ini dipakai bersama J&C dan tWinner sejak 18 Desember 2026. Dasarnya `docs/EVALUASI_KPI.md`
+bagian "RLI bersama modul Digital Twin" (commit 3f7b2ec, PR #72): Simulasi, Evaluasi, dan DSS
+memakai `digital_twin.rli` dengan bobot di modul ini, dan bobot formula lama tWinner tidak berlaku.
+Bobot dan batas kategori tetap asumsi kedua tim (USULAN_FORMULA_RLI.md bagian 5) dan belum
+dikalibrasi dengan data PuTI. Ganti di modul ini saja dan naikkan FORMULA_VERSION; logika di
+`rli.py` tidak perlu disentuh.
 """
 
 from app.modules.data.enums import AbsenceType, Severity, TaskStatus
 from app.modules.data.service import ONBOARDING_DAYS
 
-FORMULA_VERSION = "provisional-2026-11"
-PROVISIONAL = True
+FORMULA_VERSION = "2026-12"
+PROVISIONAL = False
 
 # A1: task yang tidak menambah beban walau penugasannya masih aktif.
 UNLOADED_TASK_STATUSES = frozenset({TaskStatus.DROPPED, TaskStatus.ON_HOLD})

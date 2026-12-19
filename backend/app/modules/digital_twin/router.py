@@ -84,7 +84,7 @@ def workload_heatmap(
 ) -> WorkloadHeatmap:
     """Pemegang `workload:read_all` melihat semua anggota. Pemegang `workload:read_own` saja
     hanya melihat anggota yang tertaut ke akunnya; filter `role_id` dan `resource_id` diabaikan.
-    Formula RLI masih provisional (`formula_version`)."""
+    Versi formula RLI dikirim di `formula_version`; bobotnya asumsi tim, belum dari data PuTI."""
     today = date.today()
     as_of = as_of or today
     start = start or heatmap_service.default_start(today)

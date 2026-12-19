@@ -362,8 +362,8 @@ def update_complexity_level(
 
 # --- D-02 resources dan D-03 roles (DIG-21) ---
 
-# Asumsi tim sampai formula onboarding difinalkan bersama tWinner (DIG-186):
-# anggota yang bergabung kurang dari 90 hari dianggap masih masa onboarding.
+# Asumsi J&C dan tWinner pada formula RLI final 2026-12 (DIG-186), belum dikalibrasi dengan data
+# PuTI: anggota yang bergabung kurang dari 90 hari dianggap masih masa onboarding.
 ONBOARDING_DAYS = 90
 RESOURCE_NOT_NULL = frozenset(
     {"resource_name", "primary_role_id", "cross_role_capable", "join_date", "seniority"}
