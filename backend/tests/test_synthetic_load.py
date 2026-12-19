@@ -84,6 +84,16 @@ def test_with_trello_fills_staging_mapping_and_event_log(empty):
     )
     assert inserted["event_log"] > 0
     assert inserted["event_log"] == scalar(empty, "SELECT count(*) FROM event_log")
+    # Setiap member papan punya alias trello ke resource yang dimuat.
+    assert inserted["resource_alias"] == scalar(empty, "SELECT count(*) FROM resources")
+    assert (
+        scalar(
+            empty,
+            "SELECT count(*) FROM resource_alias a JOIN resources r USING (resource_id)"
+            " WHERE a.source = 'trello'",
+        )
+        == inserted["resource_alias"]
+    )
     # Setiap case event log menunjuk task yang dimuat.
     assert (
         scalar(
@@ -104,6 +114,7 @@ def test_with_trello_keeps_existing_list_mapping(empty):
 
     assert again["staging_trello_action"] == 0
     assert again["trello_list_mapping"] == 0
+    assert again["resource_alias"] == 0
     assert scalar(empty, "SELECT status FROM trello_list_mapping WHERE list_name = 'QA'") == "done"
 
 
