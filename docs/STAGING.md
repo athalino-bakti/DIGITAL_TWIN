@@ -68,9 +68,12 @@ docker compose -f compose.prod.yaml --env-file staging.env exec api python -m sy
 `APP_ENV=production`, dan memasukkan semua tabel dalam satu transaksi. Hasilnya sama dengan
 `python -m synthetic` seed 42 per 6 November 2026: 5 proyek, 13 anggota, 136 task, dan
 seterusnya. `--with-trello` ikut memasukkan riwayat Trello sintetis ke staging, memetakan list
-papan, dan membangun ulang event log, sehingga tab Process Map berisi data. Bila final sources
+papan, memetakan member papan ke anggota tim (`resource_alias`), lalu membangun ulang event log,
+sehingga tab Process Map berisi data dan `org:resource` di event log terisi. Bila final sources
 sudah dimuat tanpa opsi itu, jalankan `python -m synthetic.load --trello-only` dengan `--seed` dan
-`--as-of` yang sama.
+`--as-of` yang sama. Perintah ini aman diulang: riwayat, pemetaan list, dan alias yang sudah ada
+tidak diduplikasi atau ditimpa, jadi staging lama cukup menjalankannya sekali lagi untuk mengisi
+alias.
 
 Untuk UAT atau demo, pilih tanggal acuan dekat tanggal pelaksanaan supaya ada proyek aktif dan
 task yang terlambat, misalnya `--seed 7 --as-of 2026-12-18` (2 proyek aktif, 14 task lewat

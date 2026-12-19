@@ -15,7 +15,9 @@ Data dibangun langsung dari generator (`synthetic.world`), sama persis dengan is
 Dengan `--with-trello`, ekspor papan Trello sintetis dari dunia yang sama ikut dimasukkan ke
 staging (`staging_trello_action`), list papan dipetakan ke status dan phase, lalu `event_log`
 dibangun ulang. Tanpa ini tab Process Map kosong, karena Process Map membaca event log dari
-riwayat Trello. Pemetaan list yang sudah diisi tidak ditimpa.
+riwayat Trello. Pemetaan list yang sudah diisi tidak ditimpa. Member papan juga dipetakan ke
+anggota tim di `resource_alias` (sumber trello), sehingga `org:resource` di event log terisi
+(DIG-246). Alias yang sudah ada tidak ditimpa.
 
 Bila final sources sudah terisi lebih dulu (misalnya lewat `setup-server.sh --start`), pakai
 `--trello-only` dengan seed dan tanggal acuan yang sama seperti saat final sources dimuat.
@@ -26,6 +28,7 @@ import sys
 from datetime import date
 
 from sqlalchemy import func, insert, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
@@ -105,20 +108,39 @@ def load(
     return inserted
 
 
+def trello_alias_rows(world: World, board: dict) -> list[dict[str, str]]:
+    """Baris resource_alias untuk tiap member papan sintetis, dicocokkan lewat username."""
+    by_username = {r.aliases["trello_username"]: r.resource_id for r in world.resources}
+    return [
+        {
+            "resource_id": by_username[m["username"]],
+            "source": "trello",
+            "alias": m["id"],
+            "alias_key": m["id"].lower(),
+            "username": m["username"],
+            "display_name": m["fullName"],
+        }
+        for m in board["members"]
+    ]
+
+
 def load_trello(connection: Connection, world: World) -> dict[str, int]:
-    """Riwayat Trello sintetis ke staging, pemetaan list, lalu bangun ulang event_log.
+    """Riwayat Trello sintetis ke staging, pemetaan list dan alias member, lalu bangun ulang
+    event_log.
 
     Memakai transaksi `connection`: Session bergabung lewat savepoint, sehingga commit di
     `rebuild_event_log` tidak menutup transaksi pemuatan.
     """
     from app.integrations.trello.parser import parse_board_export
     from app.modules.data.event_log import rebuild_event_log
+    from app.modules.data.resource_alias_models import ResourceAlias
     from app.modules.data.staging_models import TrelloListMapping
     from app.modules.data.trello_staging import save_trello_import
 
     session = Session(bind=connection, join_transaction_mode="create_savepoint")
     try:
-        saved = save_trello_import(session, parse_board_export(trello_board(world)))
+        board = trello_board(world)
+        saved = save_trello_import(session, parse_board_export(board))
         mapped = 0
         for name, (status, phase) in TRELLO_LIST_MAPPING.items():
             result = session.execute(
@@ -127,12 +149,21 @@ def load_trello(connection: Connection, world: World) -> dict[str, int]:
                 .values(status=status, phase=phase)
             )
             mapped += result.rowcount
+        aliased = len(
+            session.execute(
+                pg_insert(ResourceAlias)
+                .values(trello_alias_rows(world, board))
+                .on_conflict_do_nothing(index_elements=["source", "alias_key"])
+                .returning(ResourceAlias.alias_id)
+            ).all()
+        )
         report = rebuild_event_log(session)
     finally:
         session.close()
     return {
         "staging_trello_action": saved.inserted,
         "trello_list_mapping": mapped,
+        "resource_alias": aliased,
         "event_log": report.events,
     }
 
