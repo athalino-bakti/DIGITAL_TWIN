@@ -1,5 +1,8 @@
 """DIG-223: hak akses role jc_app dan schema twinner terhadap PostgreSQL sungguhan.
 
+Sejak DIG-191 (migrasi 0037), jc_app boleh baca-tulis data di schema twinner karena modul
+tWinner berjalan di backend yang sama, tetapi tetap tanpa CREATE dan DDL.
+
 Ikut grup tes migrasi (`-m migration`) karena membutuhkan MIGRATION_TEST_DATABASE_URL
 dengan nama berakhiran `_test` dan user yang boleh membuat role (superuser/CREATEROLE).
 """
@@ -116,11 +119,10 @@ def test_jc_app_role_exists_without_login(migrated):
     )
 
 
-def test_twinner_schema_exists_and_is_closed_to_jc_app(migrated):
+def test_twinner_schema_exists_and_jc_app_cannot_create_there(migrated):
     assert scalar(migrated, "SELECT 1 FROM pg_namespace WHERE nspname = 'twinner'") == 1
-    for privilege in ("USAGE", "CREATE"):
-        has = scalar(migrated, "SELECT has_schema_privilege('jc_app', 'twinner', :p)", p=privilege)
-        assert has is False, f"jc_app tidak boleh punya {privilege} di schema twinner"
+    has = scalar(migrated, "SELECT has_schema_privilege('jc_app', 'twinner', 'CREATE')")
+    assert has is False, "struktur schema twinner hanya berubah lewat migrasi"
 
 
 # --- baca-tulis data di public -------------------------------------------------------
@@ -189,10 +191,11 @@ def test_jc_app_cannot_truncate(migrated):
         "DROP TABLE public.holidays",
         "ALTER TABLE public.holidays ADD COLUMN catatan text",
         "CREATE TABLE twinner.data_uji (id int)",
-        "SELECT 1 FROM twinner.pg_class_does_not_matter",
+        "DROP TABLE twinner.scenario",
+        "ALTER TABLE twinner.scenario ADD COLUMN catatan text",
     ],
 )
-def test_jc_app_cannot_change_structure_or_touch_twinner(migrated, sql):
+def test_jc_app_cannot_change_structure(migrated, sql):
     with pytest.raises(ProgrammingError, match="permission denied|must be owner"):
         as_jc_app(migrated, sql)
 
