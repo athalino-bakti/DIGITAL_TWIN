@@ -5,6 +5,10 @@ Satu baris = satu kolom task yang diubah lewat aplikasi, bukan lewat impor: ubah
 Impor berikutnya (ETL DIG-134) membaca baris yang belum punya `resolution` supaya
 perubahan itu tidak tertimpa tanpa konfirmasi (AC DIG-36). Bukan kolom baru di D-05,
 jadi tidak mengubah kontrak dengan tWinner.
+
+Konflik dikonfirmasi System Analyst (DIG-242): `kept` (nilai aplikasi dipertahankan) atau
+`import_taken` (nilai impor diterapkan). Pada `kept`, `kept_incoming` menyimpan nilai impor
+yang ditolak, supaya impor berikutnya dengan nilai yang sama tidak menimpanya lagi.
 """
 
 from datetime import datetime
@@ -72,3 +76,4 @@ class TaskManualChange(Base):
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolution: Mapped[str | None] = mapped_column(String(20))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kept_incoming: Mapped[str | None] = mapped_column(String(50))

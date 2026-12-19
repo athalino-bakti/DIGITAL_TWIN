@@ -49,6 +49,8 @@ EXPECTED = {
     ("GET", "/tasks/{task_id}"): Perm.MASTER_DATA_READ,
     ("PATCH", "/tasks/{task_id}/status"): Perm.MASTER_DATA_WRITE,
     ("PATCH", "/tasks/{task_id}/planning"): Perm.MASTER_DATA_WRITE,
+    ("GET", "/task-conflicts"): Perm.MASTER_DATA_WRITE,
+    ("POST", "/task-conflicts/{task_id}"): Perm.MASTER_DATA_WRITE,
     ("GET", "/availability"): Perm.WORKLOAD_READ_ALL,
     ("POST", "/availability"): Perm.AVAILABILITY_WRITE,
     ("PATCH", "/availability/{availability_id}"): Perm.AVAILABILITY_WRITE,

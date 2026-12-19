@@ -43,7 +43,7 @@ from app.modules.data.etl.normalize import (
     label_index,
 )
 from app.modules.data.import_job_models import ImportJob
-from app.modules.data.manual_change import merge_task_import, open_changes, settle
+from app.modules.data.manual_change import kept_values, merge_task_import, open_changes, settle
 from app.modules.data.models import Assignment, ComplexityLevel, Role, Task, TaskDependency
 from app.modules.data.quality.engine import (
     RULES,
@@ -298,7 +298,9 @@ def _audit(db, action, entity, entity_id, job_id, before=None, after=None):
 
 
 def upsert_tasks(db, rows, job_id, report, actor: AppUser | None = None) -> None:
-    pending = open_changes(db, [r.values["task_id"] for r in rows])
+    ids = [r.values["task_id"] for r in rows]
+    pending = open_changes(db, ids)
+    kept = kept_values(db, ids)  # konflik yang dipertahankan System Analyst (DIG-242)
     caught_up: list[int] = []
     for row in rows:
         task_id = row.values["task_id"]
@@ -317,7 +319,9 @@ def upsert_tasks(db, rows, job_id, report, actor: AppUser | None = None) -> None
             incoming.pop("dod_fulfilled")
         incoming.pop("project_id")  # ETL tidak memindahkan task; beda proyek ditolak DQ-TSK-014
         current = {c: getattr(task, c) for c in incoming}
-        merge = merge_task_import(current, incoming, pending.get(task_id, {}))
+        merge = merge_task_import(
+            current, incoming, pending.get(task_id, {}), kept.get(task_id, {})
+        )
         caught_up.extend(merge.caught_up)
         for conflict in merge.conflicts:
             report.conflicts.append(

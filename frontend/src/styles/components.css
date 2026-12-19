@@ -639,3 +639,7 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
 
 /* Kelola user (DIG-243) */
 .users-search { min-width: 280px; }
+
+/* Konflik impor (DIG-242): baris lanjutan satu unit konfirmasi diawali kolom, bukan task. */
+.conflict-row-cont td:first-child { padding-left: var(--space-4); }
+.conflict-row-cont td:last-child { padding-right: var(--space-4); }
