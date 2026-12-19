@@ -6,8 +6,8 @@ kejadian D-10) menjadi satu event. Isinya dibentuk ulang seluruhnya oleh
 data asli tetap di staging dan final sources.
 
 Atribut XES (IEEE 1849-2023): `activity` = concept:name, `event_time` = time:timestamp, dan
-`resource_id` = org:resource. Selama tabel alias identitas (DIG-24) belum ada, `resource_id`
-kosong dan akun pelaku disimpan di `actor_source_id` dan `actor_name`.
+`resource_id` = org:resource, diisi dari alias identitas Trello (DIG-24). Akun yang belum
+dipetakan dibiarkan kosong; akunnya tetap disimpan di `actor_source_id` dan `actor_name`.
 
 `case_id` sengaja tanpa foreign key: kartu Trello bisa berisi task yang belum dimuat ke D-05.
 """
