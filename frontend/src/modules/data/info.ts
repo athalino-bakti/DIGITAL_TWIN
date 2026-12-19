@@ -80,6 +80,12 @@ export const DATA_INFO: Record<string, FeatureInfoText> = {
     howTo: 'Tentukan status dan phase untuk setiap list yang belum dipetakan.',
     relation: 'Dipakai membentuk event log yang tampil di Process Map.',
   },
+  konflik: {
+    purpose: 'Kolom task yang diubah dari aplikasi tetapi berbeda dengan impor Project Plan terakhir.',
+    source: 'Laporan ETL impor Project Plan dan tabel internal task_manual_change.',
+    howTo: 'Pertahankan nilai aplikasi atau ambil nilai impor. Status dan tanggal aktual dikonfirmasi bersama.',
+    relation: 'Keputusan tercatat di audit log. Nilai yang dipertahankan tidak ditimpa impor berikutnya selama Project Plan belum berubah.',
+  },
   'task-saya': {
     purpose: 'Task yang sedang ditugaskan kepada kamu.',
     source: 'D-05 tasks dan D-07 assignments sesuai akun yang login.',

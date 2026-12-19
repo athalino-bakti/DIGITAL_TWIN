@@ -8,6 +8,7 @@ import { AvailabilityPanel } from './availability/AvailabilityPanel';
 import { HolidaysPanel } from './availability/HolidaysPanel';
 import { ChangeEventsPanel } from './changes/ChangeEventsPanel';
 import { ComplexityPanel } from './complexity/ComplexityPanel';
+import { ConflictsPanel } from './conflicts/ConflictsPanel';
 import { ProjectPlanImportPanel } from './imports/ProjectPlanImportPanel';
 import { DATA_INFO } from './info';
 import { MyTasksPanel } from './my-tasks/MyTasksPanel';
@@ -66,6 +67,7 @@ export function DataPage() {
     {view === 'impor' && <ProjectPlanImportPanel />}
     {view === 'alias' && <AliasesPanel />}
     {view === 'trello' && <TrelloListsPanel />}
+    {view === 'konflik' && <ConflictsPanel />}
     {view === 'task-saya' && <MyTasksPanel />}
   </>;
 }
