@@ -44,6 +44,10 @@ validasi bisa dilihat di **Data > Kualitas data** (A.8).
 | Menjalankan ETL dari tab **Impor dataset** atau lewat API | `import:run` | Administrator Data |
 | Mengambil atau mengubah hari libur | `master_data:write` | Administrator Data |
 
+Tab halaman Data dikelompokkan menjadi **Master data**, **Impor dan pemeriksaan**, dan **Task dan
+pencatatan**. Panel **Alur penggunaan sesuai peran kamu** di atasnya memuat urutan langkah untuk
+akun yang sedang dipakai.
+
 Tab yang tidak sesuai peran akun tidak ditampilkan. Bila tab yang dibutuhkan tidak muncul,
 minta admin menambahkan perannya (Bagian B.1).
 

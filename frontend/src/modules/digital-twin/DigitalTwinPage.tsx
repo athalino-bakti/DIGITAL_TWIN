@@ -1,5 +1,6 @@
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { FeatureInfo } from '../../shared/components/FeatureInfo';
+import { UsageFlow } from '../../shared/components/UsageFlow';
 import { ModulePlaceholder } from '../../shared/components/ModulePlaceholder';
 import { DependencyPanel } from './dependency/DependencyPanel';
 import { HeatmapPanel } from './heatmap/HeatmapPanel';
@@ -20,6 +21,7 @@ export function DigitalTwinPage() {
   if (!Object.hasOwn(views, view)) return <Navigate to="/digital-twin/timeline" replace />;
   const selected = views[view as keyof typeof views];
   return <>
+    <UsageFlow />
     <SummaryCards />
     <nav className="tabs" aria-label="Tampilan Digital Twin">
       {Object.entries(views).map(([key, item]) => <NavLink key={key} to={`/digital-twin/${key}`} className={({ isActive }) => isActive ? 'tab active' : 'tab'}>{item.label}</NavLink>)}

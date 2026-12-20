@@ -50,19 +50,20 @@ describe('menu per peran (FR-12)', () => {
   });
 });
 
+// Urutan mengikuti kelompok kerja di views.ts (DIG-215).
 describe('tab Data per peran', () => {
-  const master = ['proyek', 'anggota', 'peran', 'task', 'kompleksitas', 'libur'];
+  const master = ['proyek', 'anggota', 'peran', 'kompleksitas', 'libur'];
 
   it('Kaur/Asman: master data, beban, dan ketersediaan, tanpa impor', () => {
-    expect(tabs(ROLE.kaur_asman)).toEqual(['proyek', 'anggota', 'peran', 'task', 'beban', 'perubahan', 'kompleksitas', 'ketersediaan', 'libur']);
+    expect(tabs(ROLE.kaur_asman)).toEqual([...master, 'task', 'perubahan', 'ketersediaan', 'beban']);
   });
 
-  it('anggota tim: master data saja', () => {
-    expect(tabs(ROLE.anggota_tim)).toEqual(master);
+  it('anggota tim: master data dan task saja', () => {
+    expect(tabs(ROLE.anggota_tim)).toEqual([...master, 'task']);
   });
 
   it('admin data: master data, alias identitas, impor, kualitas data, pemetaan Trello, dan konflik impor', () => {
-    expect(tabs(ROLE.admin_data)).toEqual([...master, 'alias', 'impor', 'kualitas', 'trello', 'konflik']);
+    expect(tabs(ROLE.admin_data)).toEqual([...master, 'impor', 'alias', 'trello', 'kualitas', 'konflik', 'task']);
   });
 
   it('tab Kualitas data mengikuti izin data_quality:read (DIG-147)', () => {

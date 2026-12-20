@@ -74,7 +74,7 @@
 .metric-card strong { display: block; font: var(--text-h2); color: var(--color-heading); }
 .metric-card p { font: var(--text-body-sm); color: var(--color-muted); margin-top: var(--space-3); }
 /* Kartu ringkasan yang bisa diklik membuka daftar detail (DIG-176). */
-button.metric-card { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+button.metric-card { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 button.metric-card:hover { border-color: var(--metric-accent, var(--color-primary)); }
 button.metric-card:focus-visible { outline: 2px solid var(--metric-accent, var(--color-primary)); outline-offset: 2px; }
 button.metric-card.is-open { border-color: var(--metric-accent, var(--color-primary)); box-shadow: 0 0 0 1px var(--metric-accent, var(--color-primary)); }
@@ -83,6 +83,12 @@ button.metric-card p::after { content: " \203A"; }
 
 .tabs { display: flex; gap: var(--space-8); border-bottom: 1px solid var(--color-border); margin-bottom: var(--space-7); overflow-x: auto; }
 .tab { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); border-bottom: 2px solid transparent; font: var(--text-nav); color: var(--color-body); white-space: nowrap; }
+/* Tab Data per kelompok kerja (DIG-215) */
+.tab-groups { display: grid; gap: var(--space-4); margin-bottom: var(--space-6); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-border); }
+.tab-group { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: baseline; gap: var(--space-5); }
+.tab-group-label { font: var(--text-label); color: var(--color-body); }
+.tab-group-items { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); }
+.tab-group-items .tab { padding-bottom: var(--space-2); }
 .tab:hover { color: var(--color-heading); }
 .tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
 .optional-badge { font: var(--text-caption); background: var(--color-primary-light); color: var(--color-primary); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); }
@@ -238,6 +244,7 @@ fieldset.field legend { font: var(--text-label); color: var(--color-heading); ma
 
 /* Heatmap RLI di tab Beban Resource (DIG-189). Warna dipakai bersama angka RLI, bukan sebagai satu-satunya penanda. */
 .heatmap-note { margin: 0 var(--space-7) var(--space-5); padding: var(--space-3) var(--space-4); font: var(--text-body-sm); color: var(--color-warning); background: rgba(173, 116, 42, .08); border: 1px solid rgba(173, 116, 42, .3); border-radius: var(--radius-control); }
+.heatmap-guide { margin: var(--space-5) var(--space-7) var(--space-4); font: var(--text-body); color: var(--color-body); }
 .heatmap { overflow-x: auto; border-top: 1px solid var(--color-border); }
 .heatmap:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .heatmap-table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
@@ -518,6 +525,7 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
   .selector { font: var(--text-body-sm); padding: 0 var(--space-4); }
   .metric-grid { gap: var(--space-4); }
   .tabs { gap: var(--space-6); }
+  .tab-group { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .empty-state { padding: var(--space-8) var(--space-5); }
 }
 
@@ -577,6 +585,15 @@ fieldset.change-effect { padding: var(--space-5); border: 1px solid var(--color-
 .feature-info dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-5); margin: var(--space-4) 0 0; }
 .feature-info dt { font: var(--text-label); color: var(--color-heading); }
 .feature-info dd { margin: var(--space-2) 0 0; font: var(--text-body-sm); }
+
+/* Alur penggunaan per peran (DIG-215) */
+.usage-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-5) var(--space-7); margin: var(--space-4) 0 0; padding-left: var(--space-6); }
+.usage-steps li::marker { font: var(--text-label); color: var(--color-heading); }
+.usage-step-link { font: var(--text-label); color: var(--color-primary); }
+.usage-step-link:hover { text-decoration: underline; }
+.usage-step-link[aria-current='page'] { color: var(--color-heading); }
+.summary-detail .panel-subtitle a { color: var(--color-primary); text-decoration: underline; }
+.usage-steps p { margin: var(--space-2) 0 0; font: var(--text-body-sm); }
 
 /* Mandays, asal angka heatmap, dan libur dari Google Calendar (DIG-236, DIG-237) */
 .mandays-panel { margin-top: var(--space-6); }
