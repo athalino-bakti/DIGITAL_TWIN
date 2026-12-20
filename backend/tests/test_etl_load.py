@@ -1,6 +1,6 @@
 """DIG-134: ETL staging ke tasks, task_dependencies, assignments terhadap PostgreSQL sungguhan."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import func, select, text
@@ -12,7 +12,11 @@ from app.modules.data.manual_change_models import TaskManualChange
 from app.modules.data.models import Assignment, Task, TaskDependency
 from app.modules.data.quality_models import DataQualityResult, RejectedRow
 from app.modules.data.resource_alias_service import alias_key
-from app.modules.data.staging_models import StagingProjectPlan
+from app.modules.data.staging_models import (
+    StagingProjectPlan,
+    StagingTrelloAction,
+    TrelloListMapping,
+)
 from tests.conftest import REQUIRES_DB
 
 pytestmark = REQUIRES_DB
@@ -66,7 +70,7 @@ def member(client, name) -> str:
     return response.json()["resource_id"]
 
 
-def batch(db, project_id, rows) -> int:
+def batch(db, project_id, rows, file_name="plan.csv") -> int:
     job = ImportJob(
         source="project_plan", trigger="manual", status="succeeded", finished_at=func.now()
     )
@@ -78,7 +82,7 @@ def batch(db, project_id, rows) -> int:
                 import_job_id=job.job_id,
                 row_number=number,
                 project_id=project_id,
-                file_name="plan.csv",
+                file_name=file_name,
                 raw=values,
                 **values,
             )
@@ -476,3 +480,109 @@ def test_dependency_of_task_missing_from_batch_is_kept(db, setup):
     run_etl(db, setup)
     run_etl(db, setup, [dict(setup["rows"][1])])  # TSK-0001 tidak ada di batch baru
     assert dependency_pairs(db) == {("TSK-0001", "TSK-0002")}
+
+
+# --- DIG-247: nilai Project Plan yang tidak terbaca --------------------------------------------
+
+UNREADABLE = ROW | {"task_code": "TSK-0009", "task_name": "Uji", "pic": "Sari Puspitasari"}
+DONE_ROW = {"status_label": "Selesai", "actual_start": "02/11/2026", "actual_finish": "05/11/2026"}
+
+
+def rejected_findings(db, job_id) -> set[tuple]:
+    rows = db.scalars(select(RejectedRow).where(RejectedRow.job_id == job_id))
+    return {(r.table_name, r.column_name, r.rule_id, r.characteristic, r.value) for r in rows}
+
+
+def violated(db, job_id) -> dict[str, int]:
+    rows = db.scalars(select(DataQualityResult).where(DataQualityResult.job_id == job_id))
+    return {r.rule_id: r.violated for r in rows if r.violated}
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({"planned_start": "11/9/26"}, {("planned_start", "DQ-TSK-007", "11/9/26")}),
+        ({"planned_start": "2026-11-03"}, {("planned_start", "DQ-TSK-007", "2026-11-03")}),
+        ({"status_label": "Beres"}, {("status", "DQ-TSK-003", "Beres")}),
+        (
+            {"estimated_days": "lima", "priority": "tinggi"},
+            {("estimated_days", "DQ-TSK-008", "lima"), ("priority_rank", "DQ-TSK-008", "tinggi")},
+        ),
+        ({"complexity_label": "Sulit"}, {("complexity_id", "DQ-TSK-004", "Sulit")}),
+        # Peran tidak dikenal: phase dan role_in_task kosong hanya akibatnya.
+        ({"role_label": "Bekend"}, {("required_role_id", "DQ-TSK-004", "Bekend")}),
+        # assigned_date kosong hanya akibat planned_start yang tidak terbaca.
+        ({"planned_start": "9 Nov 2026"}, {("planned_start", "DQ-TSK-007", "9 Nov 2026")}),
+        # Bukan DQ-TSK-011 "actual_start kosong".
+        (DONE_ROW | {"actual_start": "2 Nov"}, {("actual_start", "DQ-TSK-007", "2 Nov")}),
+        # Sebelumnya dimuat dengan actual_finish kosong tanpa temuan.
+        (DONE_ROW | {"actual_finish": "6 Nov"}, {("actual_finish", "DQ-TSK-007", "6 Nov")}),
+    ],
+)
+def test_unreadable_value_is_reported_by_its_own_rule(db, setup, changes, expected):
+    job = batch(db, setup["project"], [UNREADABLE | changes])
+    report = run_project(db, setup["project"])
+    db.commit()
+    assert db.get(Task, "TSK-0009") is None
+    found = rejected_findings(db, job)
+    assert found == {("tasks", c, rule, "consistency", v) for c, rule, v in expected}
+    derived = ("DQ-TSK-001", "DQ-TSK-011", "DQ-ASG-")
+    assert not any(key.startswith(derived) for key in report.findings)
+    rules = {rule for _, rule, _ in expected}
+    assert violated(db, job) == {rule: 1 for rule in rules}
+    assert sum(report.findings.values()) == len(expected)
+    assert report.rejected["tasks"] == 1
+
+
+def test_unreadable_status_filled_from_trello_is_not_rejected(db, setup):
+    db.execute(text("TRUNCATE trello_list_mapping"))
+    board, doing = "b" * 24, "2" * 24
+    db.add(TrelloListMapping(board_id=board, list_id=doing, list_name="Doing",
+                             status="in_progress"))  # fmt: skip
+    db.add(
+        StagingTrelloAction(
+            action_id="a" * 24, action_type="updateCard",
+            action_date=datetime(2026, 11, 2, 9, tzinfo=UTC), board_id=board, card_id="d" * 24,
+            card_name="TSK-0009 Uji", list_before_id=None, list_after_id=doing, raw={},
+        )
+    )  # fmt: skip
+    db.commit()
+    job = batch(db, setup["project"], [UNREADABLE | {"status_label": "Beres"}])
+    run_project(db, setup["project"])
+    db.commit()
+    assert db.get(Task, "TSK-0009").status == "in_progress"
+    assert rejected_findings(db, job) == set()
+
+
+def test_iso_date_in_xlsx_is_accepted(db, setup):
+    iso = {"planned_start": "2026-11-03", "planned_finish": "2026-11-04"}
+    job = batch(db, setup["project"], [UNREADABLE | iso], file_name="plan.xlsx")
+    run_project(db, setup["project"])
+    db.commit()
+    assert db.get(Task, "TSK-0009").planned_start == date(2026, 11, 3)
+    assert rejected_findings(db, job) == set()
+
+
+def test_blank_required_value_is_still_completeness(db, setup):
+    job = batch(db, setup["project"], [UNREADABLE | {"planned_start": ""}])
+    run_project(db, setup["project"])
+    db.commit()
+    blank = ("tasks", "planned_start", "DQ-TSK-001", "completeness", "")
+    assert blank in rejected_findings(db, job)
+
+
+def test_unreadable_date_of_loaded_task_keeps_old_values(db, setup):
+    first = run_project(db, setup["project"])
+    db.commit()
+    rows = [dict(r) for r in setup["rows"]]
+    rows[0]["planned_start"] = "3 Nov"
+    batch(db, setup["project"], rows)
+    report = run_project(db, setup["project"])
+    db.commit()
+    db.expire_all()
+    assert db.get(Task, "TSK-0001").planned_start == date(2026, 11, 2)
+    (assignment,) = db.scalars(select(Assignment).where(Assignment.task_id == "TSK-0001"))
+    assert assignment.assigned_date == date(2026, 11, 2)
+    assert report.skipped_parent["assignments"] == 1
+    # Hanya PIC "Orang Asing" yang belum dipetakan, sama dengan jalan pertama.
+    assert report.findings["DQ-ASG-001:tolak"] == first.findings["DQ-ASG-001:tolak"]

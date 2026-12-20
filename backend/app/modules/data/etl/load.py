@@ -50,6 +50,7 @@ from app.modules.data.quality.engine import (
     TOLAK,
     Context,
     Finding,
+    Hit,
     RuleSummary,
     SourceRow,
 )
@@ -229,26 +230,89 @@ def assign_ids(db: Session, candidates: Candidates) -> Candidates:
     return Candidates(tables=tables, problems=list(candidates.problems))
 
 
+# DIG-247: nilai Project Plan yang tidak terbaca dikosongkan normalisasi (DIG-130) dan dicatat
+# sebagai `Problem`. Temuannya memakai aturan format atau rujukan kolom itu, bukan DQ-TSK-001.
+UNREADABLE_RULE = {
+    "planned_start": "DQ-TSK-007", "planned_finish": "DQ-TSK-007",
+    "actual_start": "DQ-TSK-007", "actual_finish": "DQ-TSK-007",
+    "status": "DQ-TSK-003",
+    "priority_rank": "DQ-TSK-008", "estimated_days": "DQ-TSK-008",
+    "required_role_id": "DQ-TSK-004", "complexity_id": "DQ-TSK-004",
+}  # fmt: skip
+
+
+def unreadable_values(candidates: Candidates) -> dict[int, dict[str, Problem]]:
+    """{nomor baris: {kolom: Problem}} untuk nilai Project Plan yang tidak terbaca.
+
+    Kolom yang sudah terisi dari sumber lain (status dari kartu Trello, `actual_start` dari
+    riwayat Trello) dilewati, karena nilai kandidatnya sah dan barisnya tidak perlu ditolak.
+    """
+    tasks = {row.number: row for row in candidates.tables["tasks"]}
+    found: dict[int, dict[str, Problem]] = {}
+    for problem in candidates.problems:
+        row = tasks.get(problem.row)
+        if problem.source != SOURCE or problem.column not in UNREADABLE_RULE or row is None:
+            continue
+        if not row.values.get(problem.column):
+            found.setdefault(problem.row, {})[problem.column] = problem
+    return found
+
+
+def derived_hit(rule_id: str, row: SourceRow, column: str | None, unreadable) -> bool:
+    """Temuan yang hanya akibat nilai tidak terbaca di baris Project Plan yang sama."""
+    columns = unreadable.get(row.number, {}) if row.number is not None else {}
+    if not columns:
+        return False
+    if rule_id == "DQ-TSK-001":
+        return column in columns or (column == "phase" and "required_role_id" in columns)
+    if rule_id == "DQ-TSK-011":
+        return "actual_start" in columns
+    if rule_id == "DQ-ASG-001":
+        if column == "role_in_task":
+            return "required_role_id" in columns
+        if column in ("assigned_date", "assignment_id"):  # ID dibuat dari tanggal (assign_ids)
+            return "actual_start" in columns or "planned_start" in columns
+    return False
+
+
 def validate(
     db: Session, candidates: Candidates, report: EtlReport
-) -> tuple[set[int], QualityReport]:
-    """(id() baris kandidat bertemuan `tolak`, laporan kualitas berbentuk `run_rules`).
+) -> tuple[set[int], set[int], QualityReport]:
+    """(id() baris bertemuan `tolak`, id() assignment yang induknya ditolak, laporan kualitas).
 
     Aturan DIG-31 dipanggil per baris, bukan lewat `run_rules`, karena `Finding` tidak membawa
     identitas baris (assignment dari Trello tidak punya nomor baris maupun kunci).
     Task yang sudah ada ikut di konteks (`EXISTING_TASKS`) supaya DQ-TSK-014 bisa menolak
     `task_id` milik proyek lain sebelum upsert.
+
+    Nilai Project Plan yang tidak terbaca (DIG-247) dilaporkan dengan aturan `UNREADABLE_RULE`
+    beserta nilai aslinya, dan temuan "kosong" yang hanya akibatnya dibuang. Assignment yang
+    kehilangan peran atau tanggal karena itu tidak dimuat, dan dihitung `skipped_parent`.
     """
     database = read_database(db)
     tables = {**database, **candidates.tables, EXISTING_TASKS: database["tasks"]}
     context = Context(tables)
+    unreadable = unreadable_values(candidates)
+    task_rows = {row.number: row for row in candidates.tables["tasks"]}
     rejected: set[int] = set()
+    skipped: set[int] = set()
     quality = QualityReport(SOURCE)
     for rule in RULES.values():
         if rule.check is None or rule.table not in LOADED:
             continue
         rows = tables[rule.table]
-        hits = list(rule.check(rows, context))
+        hits = []
+        for hit in rule.check(rows, context):
+            if derived_hit(rule.rule_id, hit.row, hit.column, unreadable):
+                if rule.table == "assignments":
+                    skipped.add(id(hit.row))
+                continue
+            hits.append(hit)
+        if rule.table == "tasks":
+            for number, columns in unreadable.items():
+                for column, problem in columns.items():
+                    if UNREADABLE_RULE[column] == rule.rule_id:
+                        hits.append(Hit(task_rows[number], column, problem.value, problem.message))
         for hit in hits:
             report.findings[f"{rule.rule_id}:{rule.level}"] += 1
             if rule.level == TOLAK:
@@ -261,7 +325,7 @@ def validate(
             RuleSummary(rule.rule_id, SOURCE, rule.table, rule.characteristic, rule.level,
                         rule.text, checked=len(rows), violated=len({id(h.row) for h in hits}))
         )  # fmt: skip
-    return rejected, quality
+    return rejected, skipped - rejected, quality
 
 
 # --- upsert ---------------------------------------------------------------------------------
@@ -516,7 +580,7 @@ def run_project(db: Session, project_id: str) -> EtlReport:
     report.plan_rows = len(plan)
     candidates = assign_ids(db, build(db, plan))
     report.problems = [asdict(p) for p in candidates.problems]
-    rejected, quality = validate(db, candidates, report)
+    rejected, orphaned, quality = validate(db, candidates, report)
     # Hasil validasi tampil di laporan kualitas (DIG-146) untuk job batch ini.
     save_report(db, job_id, quality)
 
@@ -535,7 +599,10 @@ def run_project(db: Session, project_id: str) -> EtlReport:
         r for r in accepted["task_dependencies"]
         if r.values["task_id"] in present and r.values["depends_on_task_id"] in present
     ]  # fmt: skip
-    asgs = [r for r in accepted["assignments"] if r.values["task_id"] in present]
+    asgs = [
+        r for r in accepted["assignments"]
+        if r.values["task_id"] in present and id(r) not in orphaned
+    ]  # fmt: skip
     report.skipped_parent["task_dependencies"] = len(accepted["task_dependencies"]) - len(deps)
     report.skipped_parent["assignments"] = len(accepted["assignments"]) - len(asgs)
     delete_stale_dependencies(db, candidates, project_id, job_id, report)
