@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useProjectScope } from '../projectScope';
+import { NavLink } from 'react-router-dom';
+import { PERM } from '../../../shared/auth/permissions';
+import { useCan } from '../../../shared/auth/usePermission';
+import { useProjectScope, withProject } from '../projectScope';
 import { listProjects, type Project } from '../projects/api';
 import {
   ATTRIBUTE_LABEL,
@@ -7,26 +10,33 @@ import {
   REQUIRED_ATTRIBUTES,
   checkFile,
   chooseColumn,
+  etlErrorMessage,
+  etlTaskCounts,
   fileHeaders,
   previewAttributes,
   fileProjectMismatch,
   projectFromFileName,
   readyToImport,
+  runEtl,
   uploadErrorMessage,
   uploadProjectPlan,
   type ColumnOverrides,
+  type EtlReport,
   type PlanAttribute,
   type ProjectPlanResult,
 } from './projectPlan';
 
 type Busy = 'checking' | 'saving' | null;
+type Etl = { busy: boolean; report: EtlReport | null; error: string | null };
+const NO_ETL: Etl = { busy: false, report: null, error: null };
 const FROM_FILE = '';
 const UNMAPPED = '';
 
 /**
  * Unggah Project Plan CSV/XLSX (DIG-115, story DIG-25): pilih berkas, lihat pratinjau dan
  * pemetaan kolom hasil dry run, ubah pemetaan bila perlu, lalu simpan ke staging_project_plan.
- * Normalisasi dan load ke D-05/D-06 dikerjakan ETL DIG-29, bukan di sini.
+ * Normalisasi dan load ke D-05/D-06 dikerjakan ETL DIG-29. Setelah impor tersimpan, ETL proyek itu
+ * dijalankan dengan tombol di notice impor (DIG-249), tidak otomatis (keputusan Davi 24 Nov).
  */
 export function ProjectPlanImportPanel() {
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -49,6 +59,8 @@ export function ProjectPlanImportPanel() {
   const [saved, setSaved] = useState<ProjectPlanResult | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  const [etl, setEtl] = useState<Etl>(NO_ETL);
+  const canResolveConflicts = useCan(PERM.masterDataWrite);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
 
@@ -80,6 +92,7 @@ export function ProjectPlanImportPanel() {
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0] ?? null;
     setSaved(null);
+    setEtl(NO_ETL);
     setPreview(null);
     setOverrides({});
     setSheet(null);
@@ -102,6 +115,7 @@ export function ProjectPlanImportPanel() {
     setProjectId(value);
     setProjectTouched(true);
     setSaved(null);
+    setEtl(NO_ETL);
     if (file && (value || projectFromFileName(file.name))) void check({ file, projectId: value, sheet, overrides });
     else if (file) { setPreview(null); setError('Pilih proyek, atau beri nama berkas berpola project_plan_PRJ-xxx.'); }
   }
@@ -133,6 +147,7 @@ export function ProjectPlanImportPanel() {
     try {
       const result = await uploadProjectPlan({ file, projectId, sheet, overrides, dryRun: false });
       setSaved(result);
+      setEtl(NO_ETL);
       setPreview(null);
       setFile(null);
       setOverrides({});
@@ -144,6 +159,23 @@ export function ProjectPlanImportPanel() {
     }
   }
 
+  async function startEtl() {
+    if (!saved || etl.busy) return;
+    setEtl({ busy: true, report: null, error: null });
+    try {
+      const [report] = await runEtl(saved.project_id);
+      setEtl({ busy: false, report, error: null });
+    } catch (failure) {
+      setEtl({ busy: false, report: null, error: etlErrorMessage(failure) });
+    }
+  }
+
+  function closeSaved() {
+    setSaved(null);
+    setEtl(NO_ETL);
+  }
+
+  const etlCounts = etl.report ? etlTaskCounts(etl.report) : null;
   const headers = preview ? fileHeaders(preview) : [];
   const columns = preview ? previewAttributes(preview.mapping) : [];
   const projectName = (id: string) => projects?.find((item) => item.project_id === id)?.project_name;
@@ -154,15 +186,39 @@ export function ProjectPlanImportPanel() {
       <div className="panel-heading">
         <div>
           <h2 id="plan-import-title">Impor Project Plan</h2>
-          <p className="panel-subtitle">Unggah Project Plan CSV (UTF-8) atau XLSX ke staging. Periksa pratinjau dan pemetaan kolom sebelum menyimpan. Normalisasi ke D-05 dan D-06 dijalankan terpisah oleh ETL.</p>
+          <p className="panel-subtitle">Unggah Project Plan CSV (UTF-8) atau XLSX ke staging. Periksa pratinjau dan pemetaan kolom sebelum menyimpan. Setelah impor tersimpan, jalankan ETL untuk memuatnya ke D-05 dan D-06.</p>
         </div>
       </div>
 
       {saved && (
         <p className="inline-notice success" role="status">
           <span><strong>{saved.rows_written ?? saved.total_rows} baris</strong> dari {saved.file_name} tersimpan di staging untuk {saved.project_id} (job {saved.job_id}).</span>
-          <button type="button" className="link-button" onClick={() => setSaved(null)}>Tutup</button>
+          <span>
+            {!etl.report && (
+              <button type="button" className="button" disabled={etl.busy} onClick={startEtl}>
+                {etl.busy ? 'Menjalankan ETL…' : `Jalankan ETL untuk ${saved.project_id}`}
+              </button>
+            )}{' '}
+            <button type="button" className="link-button" disabled={etl.busy} onClick={closeSaved}>Tutup</button>
+          </span>
         </p>
+      )}
+      {etl.error && <p className="inline-notice danger" role="alert">ETL gagal: {etl.error}</p>}
+      {etl.report && etlCounts && (
+        <div className="inline-notice success" role="status">
+          <div>
+            <p>
+              <strong>ETL {etl.report.project_id} selesai</strong>: {etl.report.plan_rows} baris Project Plan.
+              Task: {etlCounts.inserted} ditambah, {etlCounts.updated} diperbarui, {etlCounts.unchanged} tidak berubah, {etlCounts.rejected} ditolak.
+              Dependency ditolak: {etlCounts.rejectedDependencies}. {etl.report.problem_count} masalah, {etl.report.conflicts.length} konflik.
+            </p>
+            <p>ETL tidak membentuk ulang event log; bentuk ulang di tab Pemetaan Trello bila perlu.</p>
+            <p>
+              <NavLink to={withProject('/data/kualitas', etl.report.project_id)}>Buka Kualitas data</NavLink>
+              {etl.report.conflicts.length > 0 && canResolveConflicts && <> · <NavLink to={withProject('/data/konflik', etl.report.project_id)}>Buka Konflik impor</NavLink></>}
+            </p>
+          </div>
+        </div>
       )}
 
       <div className="plan-import-form field-row">

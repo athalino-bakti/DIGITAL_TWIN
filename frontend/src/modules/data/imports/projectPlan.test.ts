@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../shared/api/client';
 import {
   buildForm,
   checkFile,
+  etlErrorMessage,
+  etlTaskCounts,
   chooseColumn,
   fileHeaders,
   previewAttributes,
   fileProjectMismatch,
   projectFromFileName,
   readyToImport,
+  runEtl,
   takenBy,
   uploadErrorMessage,
+  type EtlReport,
   type ProjectPlanResult,
 } from './projectPlan';
 
@@ -139,5 +143,44 @@ describe('pesan error unggah', () => {
   it('error validasi kolom ditampilkan apa adanya, kegagalan job diberi petunjuk', () => {
     expect(uploadErrorMessage(new ApiError(422, [{ field: 'project_id', message: 'Gunakan format PRJ-xxx' }]))).toBe('Gunakan format PRJ-xxx');
     expect(uploadErrorMessage(new ApiError(422, [{ field: null, message: 'Impor Project Plan gagal' }]))).toMatch(/riwayat job impor/);
+  });
+});
+
+describe('ETL dari tab Impor dataset (DIG-249)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const report = (overrides: Partial<EtlReport> = {}): EtlReport => ({
+    project_id: 'PRJ-002',
+    job_id: 7,
+    plan_rows: 41,
+    inserted: {},
+    updated: { tasks: 10 },
+    unchanged: { tasks: 26, assignments: 30 },
+    rejected: { tasks: 5, task_dependencies: 3 },
+    conflicts: [],
+    problem_count: 61,
+    ...overrides,
+  });
+
+  it('memanggil POST /data/etl/run untuk satu proyek tanpa body', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([report()]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await runEtl('PRJ-002');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/data\/etl\/run\?project_id=PRJ-002$/);
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeUndefined();
+    expect(result[0].problem_count).toBe(61);
+  });
+
+  it('jumlah task per hasil, kunci yang tidak ada dihitung 0', () => {
+    expect(etlTaskCounts(report())).toEqual({ inserted: 0, updated: 10, unchanged: 26, rejected: 5, rejectedDependencies: 3 });
+  });
+
+  it('pesan galat: detail API (termasuk 404), izin, dan API mati', () => {
+    expect(etlErrorMessage(new ApiError(404, [{ field: null, message: 'Proyek belum punya batch Project Plan yang sukses' }]))).toBe('Proyek belum punya batch Project Plan yang sukses');
+    expect(etlErrorMessage(new ApiError(403, []))).toMatch(/izin menjalankan ETL/);
+    expect(etlErrorMessage(new TypeError('fetch'))).toMatch(/API belum terhubung/);
+    expect(etlErrorMessage(new ApiError(503, []))).toMatch(/API belum terhubung/);
   });
 });
