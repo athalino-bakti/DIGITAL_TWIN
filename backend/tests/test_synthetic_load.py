@@ -26,7 +26,7 @@ def empty(session_factory):
         text(
             "TRUNCATE change_events, availability, workload_items, assignments,"
             " task_dependencies, tasks, resources, projects, holidays,"
-            " staging_trello_action, trello_list_mapping, event_log CASCADE"
+            " staging_trello_action, trello_list_mapping, event_log, staging_commit CASCADE"
         )
     )
     yield connection
@@ -118,6 +118,58 @@ def test_with_trello_keeps_existing_list_mapping(empty):
     assert scalar(empty, "SELECT status FROM trello_list_mapping WHERE list_name = 'QA'") == "done"
 
 
+def test_uat_leaves_gaps_for_the_mapping_scenarios(empty):
+    """--uat (DIG-250): UAT-06 dan UAT-07 punya identitas dan list yang belum terpetakan,
+    identitas commit tersedia, dan ada anggota yang cocok untuk UAT-10."""
+    inserted = loader.load(empty, 42, AS_OF, uat=True)
+
+    # UAT-07: hanya list QA yang belum dipetakan; event lain tetap terbentuk.
+    assert (
+        scalar(
+            empty, "SELECT string_agg(list_name, ',') FROM trello_list_mapping WHERE status IS NULL"
+        )
+        == loader.UAT_UNMAPPED_LIST
+    )
+    assert scalar(empty, "SELECT count(*) FROM event_log WHERE activity = 'QA'") > 0
+    # UAT-06: tepat satu identitas Trello dan semua identitas commit muncul di "Belum terpetakan",
+    # identitas commit dengan surel tersamar.
+    from sqlalchemy.orm import Session
+
+    from app.modules.data.resource_alias_service import IdentitySource, list_unmapped
+
+    session = Session(bind=empty, join_transaction_mode="create_savepoint")
+    trello = list_unmapped(session, IdentitySource.TRELLO)
+    git = list_unmapped(session, IdentitySource.TEAMGIT)
+    session.close()
+    assert inserted["resource_alias"] == scalar(empty, "SELECT count(*) FROM resources") - 1
+    assert len(trello) == 1
+    assert len(git) > 0 and all("***@" in item.alias for item in git)
+    # UAT-06: commit sintetis di staging TeamGit, satu job teamgit sukses per repositori.
+    assert inserted["staging_commit"] == scalar(empty, "SELECT count(*) FROM staging_commit") > 0
+    assert scalar(empty, "SELECT count(DISTINCT repository) FROM staging_commit") == scalar(
+        empty,
+        "SELECT count(*) FROM import_job WHERE source = 'teamgit' AND status = 'succeeded'",
+    )
+
+    # UAT-10: anggota yang disarankan punya tombol Tandai terhambat dan Catat overrun.
+    resource_id, active, late = loader.uat_member(empty, AS_OF)
+    assert active > 0 and late > 0
+    from types import SimpleNamespace
+
+    from app.modules.data.my_task_service import list_my_tasks
+
+    session = Session(bind=empty, join_transaction_mode="create_savepoint")
+    mine = list_my_tasks(session, SimpleNamespace(resource_id=resource_id), AS_OF).tasks
+    session.close()
+    assert any(t.status in ("in_progress", "in_qa") for t in mine)
+    assert any(t.is_past_plan for t in mine)
+
+    # Aman diulang: tidak ada commit atau job ganda.
+    again = loader.load_trello(empty, build_world(42, AS_OF), uat=True)
+    assert again["staging_commit"] == 0
+    assert again["resource_alias"] == 0
+
+
 def test_without_trello_leaves_staging_empty(empty):
     inserted = loader.load(empty, 42, AS_OF)
     assert "event_log" not in inserted
@@ -150,3 +202,32 @@ def test_refuses_production_set_only_in_dotenv(monkeypatch, tmp_path, capsys, fr
     monkeypatch.setitem(config.Settings.model_config, "env_file", env_file)
     assert loader.main([]) == 2
     assert "APP_ENV=production" in capsys.readouterr().err
+
+
+def test_uat_on_loaded_staging_reopens_the_gaps(empty):
+    """--trello-only --uat pada staging yang sudah dimuat --with-trello: celah UAT dibuka lagi,
+    tetapi pemetaan yang sudah diubah orang tidak disentuh."""
+    world = build_world(7, date(2026, 12, 18))
+    loader.load(empty, 7, date(2026, 12, 18), with_trello=True)
+    assert scalar(empty, "SELECT count(*) FROM trello_list_mapping WHERE status IS NULL") == 0
+
+    loader.load_trello(empty, world, uat=True)
+    assert (
+        scalar(
+            empty, "SELECT string_agg(list_name, ',') FROM trello_list_mapping WHERE status IS NULL"
+        )
+        == loader.UAT_UNMAPPED_LIST
+    )
+    assert scalar(empty, "SELECT count(*) FROM resource_alias WHERE source = 'trello'") == (
+        scalar(empty, "SELECT count(*) FROM resources") - 1
+    )
+    assert scalar(empty, "SELECT count(*) FROM staging_commit") > 0
+
+    empty.execute(
+        text(
+            "UPDATE trello_list_mapping SET status = 'in_qa', phase = 'bugfix'"
+            " WHERE list_name = 'QA'"
+        )
+    )
+    loader.load_trello(empty, world, uat=True)
+    assert scalar(empty, "SELECT phase FROM trello_list_mapping WHERE list_name = 'QA'") == "bugfix"

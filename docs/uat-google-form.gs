@@ -127,13 +127,13 @@ const SKENARIO = {
     judul: 'Memetakan list Trello dan membentuk event log',
     langkah: [
       'Buka menu "Data", tab "Pemetaan Trello", lalu centang "Hanya yang belum dipetakan".',
-      'Isi aktivitas dan status task untuk satu list, lalu simpan.',
+      'Pada list "QA", pilih Status task "Dalam QA" (Phase boleh diisi "Pengujian"), lalu simpan.',
       'Klik "Bentuk ulang event log".',
     ],
     harapan: [
       'Pemetaan tersimpan.',
       'Event log terbentuk ulang tanpa pesan galat.',
-      'Fasilitator memastikan aktivitas baru muncul di Process Map.',
+      'Fasilitator memastikan aktivitas "QA" di Process Map berganti menjadi status yang dipetakan. Aktivitas mengikuti Status task; Phase tidak menambah aktivitas.',
     ],
   },
   'UAT-08': {
@@ -167,7 +167,7 @@ const SKENARIO = {
     judul: 'Mencatat hambatan dan overrun pada task sendiri',
     langkah: [
       'Buka menu "Data", tab "Task saya".',
-      'Pada satu task, pilih "Tandai terhambat" dan isi tanggalnya.',
+      'Pada satu task berstatus Dikerjakan atau Dalam QA, pilih "Tandai terhambat" dan isi tanggalnya.',
       'Pilih "Hambatan selesai".',
       'Pada task yang lewat rencana, pilih "Catat overrun".',
     ],
