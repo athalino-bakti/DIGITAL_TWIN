@@ -301,8 +301,15 @@ def quality_summary_csv(db: Db, job_id: JobId) -> Response:
 
 
 @router.get("/quality/rejected-rows.csv", dependencies=QUALITY, summary="Unduh temuan per baris")
-def rejected_rows_csv(db: Db, job_id: JobId, level: Level | None = None) -> Response:
-    items = _filtered_items(db, job_id, level, None, None)
+def rejected_rows_csv(
+    db: Db,
+    job_id: JobId,
+    level: Level | None = None,
+    rule_id: str | None = None,
+    characteristic: Characteristic | None = None,
+) -> Response:
+    """Filter sama dengan `rejected-rows`, supaya unduhan sama dengan daftar di layar (DIG-248)."""
+    items = _filtered_items(db, job_id, level, rule_id, characteristic)
     return _csv(
         f"baris_ditolak_job_{job_id}.csv",
         [

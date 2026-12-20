@@ -131,6 +131,21 @@ def test_rejected_rows_filters_and_pages(client, job_id, params, rows):
     assert [i["row_number"] for i in body["items"]] == rows
 
 
+@pytest.mark.parametrize(
+    ("params", "rows"),
+    [
+        ({"level": "peringatan"}, {"23"}),
+        ({"rule_id": "DQ-TSK-012"}, {"17", "23"}),
+        ({"characteristic": "completeness"}, {"5"}),
+    ],
+)
+def test_csv_follows_the_same_filters_as_the_list(client, job_id, params, rows):
+    """DIG-248: tombol Unduh CSV mengirim filter layar, jadi CSV sama dengan daftar."""
+    body = client.get(f"{URL}/rejected-rows.csv", params={"job_id": job_id, **params}).content
+    found = list(csv.DictReader(io.StringIO(body.decode("utf-8-sig"), newline="")))
+    assert {r["row_number"] for r in found} == rows
+
+
 def test_csv_downloads(client, job_id):
     response = client.get(f"{URL}/rejected-rows.csv", params={"job_id": job_id})
     assert response.headers["content-type"].startswith("text/csv")

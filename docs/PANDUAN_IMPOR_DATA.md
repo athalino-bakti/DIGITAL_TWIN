@@ -178,6 +178,8 @@ terhadap aturan Data Dictionary, dikelompokkan menurut karakteristik ISO/IEC 250
 3. Di **Hasil per aturan**, klik **Lihat baris** untuk melihat baris yang melanggar aturan itu.
 4. Di **Baris ditolak dan peringatan**, saring per level atau karakteristik. Perbaiki baris di
    berkas sumber, lalu impor ulang dan jalankan ETL lagi.
+5. Klik **Unduh CSV** untuk menyimpan daftar itu sebagai berkas `baris_ditolak_job_<n>.csv`,
+   satu baris per temuan dengan nilai aslinya. Isinya mengikuti filter yang sedang dipakai di layar.
 
 Arti setiap kode aturan (`DQ-...`) ada di [DATA_QUALITY_RULES.md](DATA_QUALITY_RULES.md).
 
