@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { characteristicLabel, formatRate, hasFilter, levelLabel, NO_FILTER, pageCount, rangeText, rejectedRowsPath, rowLabel, sourceLabel, summaryPath } from './rules';
+import { characteristicLabel, formatRate, hasFilter, levelLabel, NO_FILTER, pageCount, rangeText, rejectedRowsCsvPath, rejectedRowsPath, rowLabel, sourceLabel, summaryPath } from './rules';
 
 describe('formatRate', () => {
   it.each([
@@ -56,6 +56,12 @@ describe('path query', () => {
     expect(params.get('level')).toBe('tolak');
     expect(params.get('characteristic')).toBe('consistency');
     expect(params.get('rule_id')).toBe('R-12');
+  });
+
+  it('path CSV memakai filter yang sama, tanpa halaman', () => {
+    expect(rejectedRowsCsvPath(7, NO_FILTER)).toBe('/data/quality/rejected-rows.csv?job_id=7');
+    const path = rejectedRowsCsvPath(7, { level: 'tolak', characteristic: 'consistency', ruleId: 'DQ-TSK-007' });
+    expect(path).toBe('/data/quality/rejected-rows.csv?job_id=7&level=tolak&characteristic=consistency&rule_id=DQ-TSK-007');
   });
 });
 

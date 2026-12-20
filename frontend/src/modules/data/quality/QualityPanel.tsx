@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError } from '../../../shared/api/client';
+import { ApiError, apiDownload } from '../../../shared/api/client';
 import { formatLong } from '../availability/dates';
 import { getQualitySummary, getRejectedRows, type RejectedPage, type Source } from './api';
-import { CHARACTERISTICS, characteristicLabel, formatRate, hasFilter, LEVELS, levelLabel, NO_FILTER, PAGE_SIZE, pageCount, rangeText, rowLabel, SOURCES, type RejectedFilters } from './rules';
+import { CHARACTERISTICS, characteristicLabel, formatRate, hasFilter, LEVELS, levelLabel, NO_FILTER, PAGE_SIZE, pageCount, rangeText, rejectedRowsCsvPath, rowLabel, SOURCES, type RejectedFilters } from './rules';
 import type { QualitySummary } from './api';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T };
@@ -22,6 +22,7 @@ export function QualityPanel() {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Load<RejectedPage>>({ state: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
+  const [download, setDownload] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
 
   const jobId = summary.state === 'ready' ? summary.data.job_id : null;
 
@@ -54,6 +55,14 @@ export function QualityPanel() {
     setFilters((current) => ({ ...current, ...patch }));
     setPage(1);
   }, []);
+
+  const downloadCsv = useCallback(() => {
+    if (jobId === null) return;
+    setDownload({ busy: true, error: null });
+    apiDownload(rejectedRowsCsvPath(jobId, filters), `baris_ditolak_job_${jobId}.csv`)
+      .then(() => setDownload({ busy: false, error: null }))
+      .catch((error: unknown) => setDownload({ busy: false, error: failure(error) }));
+  }, [jobId, filters]);
 
   const data = summary.state === 'ready' ? summary.data : null;
   const total = rows.state === 'ready' ? rows.data.total : 0;
@@ -178,8 +187,14 @@ export function QualityPanel() {
               {filters.ruleId && <span className="badge badge-accent">Aturan {filters.ruleId}</span>}
               {hasFilter(filters) && <button type="button" className="link-button" onClick={() => changeFilters(NO_FILTER)}>Hapus filter</button>}
             </div>
-            {rows.state === 'ready' && <p className="toolbar-summary">{rangeText(rows.data.page, rows.data.page_size, rows.data.total)}</p>}
+            <div className="toolbar-filters">
+              {rows.state === 'ready' && <p className="toolbar-summary">{rangeText(rows.data.page, rows.data.page_size, rows.data.total)}</p>}
+              <button type="button" className="button button-ghost" disabled={rows.state !== 'ready' || total === 0 || download.busy} onClick={downloadCsv}>
+                {download.busy ? 'Mengunduh…' : 'Unduh CSV'}
+              </button>
+            </div>
           </div>
+          {download.error && <p className="quality-empty" role="alert">CSV belum bisa diunduh: {download.error}</p>}
 
           {rows.state === 'loading' && <div className="empty-state compact"><p>Memuat baris…</p></div>}
           {rows.state === 'error' && (

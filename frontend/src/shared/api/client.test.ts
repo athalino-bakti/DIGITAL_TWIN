@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../auth/session';
-import { ApiError, apiGet, apiPost, apiPostForm, isApiUnreachable } from './client';
+import { ApiError, apiDownload, apiGet, apiPost, apiPostForm, isApiUnreachable } from './client';
 
 function respond(status: number, body?: unknown) {
   const fetchMock = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
@@ -70,5 +70,51 @@ describe('client API', () => {
     [new ApiError(422, []), false],
   ])('isApiUnreachable(%s) = %s', (error, expected) => {
     expect(isApiUnreachable(error)).toBe(expected);
+  });
+
+  describe('apiDownload', () => {
+    function stubDownload() {
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const createObjectURL = vi.fn(() => 'blob:x');
+      const revokeObjectURL = vi.fn();
+      vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
+      return { click, createObjectURL, revokeObjectURL };
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('mengirim token dan memakai nama berkas dari Content-Disposition', async () => {
+      saveSession('abc', 3600);
+      const fetchMock = vi.fn(async () => new Response('a,b\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="baris_ditolak_job_2.csv"' },
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      const { click, createObjectURL, revokeObjectURL } = stubDownload();
+      const name = await apiDownload('/data/quality/rejected-rows.csv?job_id=2', 'cadangan.csv');
+      expect(name).toBe('baris_ditolak_job_2.csv');
+      expect(headersOf(fetchMock).Authorization).toBe('Bearer abc');
+      expect(createObjectURL).toHaveBeenCalledOnce();
+      expect(click).toHaveBeenCalledOnce();
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:x');
+    });
+
+    it('memakai nama cadangan bila Content-Disposition tidak ada', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('a\n', { status: 200 })));
+      stubDownload();
+      expect(await apiDownload('/x.csv', 'cadangan.csv')).toBe('cadangan.csv');
+    });
+
+    it('galat API menjadi ApiError dengan pesan detail, 401 menghapus sesi', async () => {
+      saveSession('abc', 3600);
+      const { click } = stubDownload();
+      respond(404, { detail: 'Job impor 99 tidak ditemukan' });
+      await expect(apiDownload('/x.csv', 'x.csv')).rejects.toMatchObject({ status: 404, message: 'Job impor 99 tidak ditemukan' });
+      expect(localStorage.getItem('dt-puti.session')).not.toBeNull();
+      respond(401, { detail: 'Token tidak valid' });
+      await expect(apiDownload('/x.csv', 'x.csv')).rejects.toMatchObject({ status: 401 });
+      expect(localStorage.getItem('dt-puti.session')).toBeNull();
+      expect(click).not.toHaveBeenCalled();
+    });
   });
 });

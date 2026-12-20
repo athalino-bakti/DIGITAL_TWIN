@@ -60,11 +60,19 @@ export function rowLabel(item: { row_number: number | null; row_key: string | nu
 
 export const summaryPath = (source: string) => `/data/quality/summary?source=${encodeURIComponent(source)}`;
 
-/** Path daftar baris ditolak; filter kosong tidak dikirim. */
-export function rejectedRowsPath(jobId: number, filters: RejectedFilters, page: number, pageSize: number): string {
-  const params = new URLSearchParams({ job_id: String(jobId), page: String(page), page_size: String(pageSize) });
+function filterParams(params: URLSearchParams, filters: RejectedFilters): string {
   if (filters.level) params.set('level', filters.level);
   if (filters.characteristic) params.set('characteristic', filters.characteristic);
   if (filters.ruleId) params.set('rule_id', filters.ruleId);
-  return `/data/quality/rejected-rows?${params.toString()}`;
+  return params.toString();
 }
+
+/** Path daftar baris ditolak; filter kosong tidak dikirim. */
+export function rejectedRowsPath(jobId: number, filters: RejectedFilters, page: number, pageSize: number): string {
+  const params = new URLSearchParams({ job_id: String(jobId), page: String(page), page_size: String(pageSize) });
+  return `/data/quality/rejected-rows?${filterParams(params, filters)}`;
+}
+
+/** Path unduhan CSV dengan filter yang sama dengan daftar di layar (DIG-248). */
+export const rejectedRowsCsvPath = (jobId: number, filters: RejectedFilters) =>
+  `/data/quality/rejected-rows.csv?${filterParams(new URLSearchParams({ job_id: String(jobId) }), filters)}`;

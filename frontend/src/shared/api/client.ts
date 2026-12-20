@@ -69,7 +69,7 @@ export function isApiUnreachable(error: unknown): boolean {
 
 type RequestOptions = { signal?: AbortSignal; auth?: boolean };
 
-async function request<T>(method: string, path: string, body?: unknown, { signal, auth = true }: RequestOptions = {}): Promise<T> {
+async function send(method: string, path: string, body: unknown, { signal, auth = true }: RequestOptions, accept: string): Promise<Response> {
   // POST /auth/login tidak mengirim token lama, jadi 401 di sana tidak pernah menghapus sesi.
   const token = auth ? getAccessToken() : null;
   // FormData (unggah berkas) dikirim apa adanya; browser yang mengisi Content-Type multipart
@@ -79,7 +79,7 @@ async function request<T>(method: string, path: string, body?: unknown, { signal
     method,
     signal,
     headers: {
-      Accept: 'application/json',
+      Accept: accept,
       ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
@@ -92,6 +92,11 @@ async function request<T>(method: string, path: string, body?: unknown, { signal
     const payload = await response.json().catch(() => undefined) as { detail?: unknown } | undefined;
     throw new ApiError(response.status, toIssues(payload?.detail));
   }
+  return response;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  const response = await send(method, path, body, options, 'application/json');
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
@@ -114,4 +119,23 @@ export function apiPatch<T>(path: string, body: unknown): Promise<T> {
 
 export function apiDelete(path: string): Promise<void> {
   return request<void>('DELETE', path);
+}
+
+/**
+ * Unduh berkas (mis. CSV) dengan token dan penanganan galat yang sama dengan panggilan JSON.
+ * Tautan `<a href>` biasa tidak membawa header `Authorization`, jadi ditolak 401. Mengembalikan
+ * nama berkas yang dipakai: dari `Content-Disposition`, atau `fallbackName`.
+ */
+export async function apiDownload(path: string, fallbackName: string): Promise<string> {
+  const response = await send('GET', path, undefined, {}, '*/*');
+  const name = response.headers.get('Content-Disposition')?.match(/filename="?([^";]+)"?/)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  return name;
 }
