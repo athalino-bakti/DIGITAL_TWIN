@@ -1,4 +1,4 @@
-import { ApiError, apiPostForm } from '../../../shared/api/client';
+import { ApiError, apiPost, apiPostForm, isApiUnreachable } from '../../../shared/api/client';
 
 /** Atribut staging_project_plan, urutannya sama dengan PROJECT_PLAN_FIELDS di backend. */
 export const PLAN_ATTRIBUTES = [
@@ -175,4 +175,39 @@ export function uploadErrorMessage(error: unknown): string {
       : message;
   }
   return 'API belum terhubung. Periksa koneksi lalu coba lagi.';
+}
+
+/** Bagian laporan POST /data/etl/run (EtlReport.as_dict di backend) yang dipakai tab Impor. */
+export type EtlReport = {
+  project_id: string;
+  job_id: number | null;
+  plan_rows: number;
+  inserted: Record<string, number>;
+  updated: Record<string, number>;
+  unchanged: Record<string, number>;
+  rejected: Record<string, number>;
+  conflicts: unknown[];
+  /** Jumlah masalah sebenarnya; daftar `problems` dipotong di 50. */
+  problem_count: number;
+};
+
+/** ETL satu proyek (DIG-249). Dipicu pengguna, tidak otomatis setelah impor (keputusan 24 Nov). */
+export const runEtl = (projectId: string) =>
+  apiPost<EtlReport[]>(`/data/etl/run?project_id=${encodeURIComponent(projectId)}`, undefined);
+
+export function etlTaskCounts(report: EtlReport) {
+  return {
+    inserted: report.inserted.tasks ?? 0,
+    updated: report.updated.tasks ?? 0,
+    unchanged: report.unchanged.tasks ?? 0,
+    rejected: report.rejected.tasks ?? 0,
+    rejectedDependencies: report.rejected.task_dependencies ?? 0,
+  };
+}
+
+/** Pesan untuk pengguna dari error ETL; 404 (belum ada batch sukses) membawa detail API. */
+export function etlErrorMessage(error: unknown): string {
+  if (isApiUnreachable(error) || !(error instanceof ApiError)) return 'API belum terhubung. Periksa koneksi lalu coba lagi.';
+  if (error.status === 403) return 'Akun Anda tidak punya izin menjalankan ETL.';
+  return error.issues.map((issue) => issue.message).join(' ') || error.message;
 }

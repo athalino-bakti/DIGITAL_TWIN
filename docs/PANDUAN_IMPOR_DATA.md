@@ -23,7 +23,7 @@ Rincian teknis pipeline ada di [IMPORT_PIPELINE.md](IMPORT_PIPELINE.md), konekto
 | Beban non-proyek (D-08) | Unggah CSV | `workload_items` | Data > Beban non-proyek > Impor CSV |
 | Hari libur (D-11) | Ambil dari Google Calendar, atau isi manual | `holidays` | Data > Hari libur |
 | Riwayat commit TeamGit | Unggah keluaran `git log` lewat API | `staging_commit` | Dijalankan Administrator Data (Bagian B.5) |
-| Staging ke final sources | ETL, dijalankan dari API atau server | `tasks`, `task_dependencies`, `assignments` | Dijalankan admin atau Administrator Data (Bagian B.4) |
+| Staging ke final sources | ETL, dijalankan dari tab **Impor dataset** setelah unggah Project Plan, atau dari API atau server | `tasks`, `task_dependencies`, `assignments` | Dijalankan admin atau Administrator Data (Bagian B.4) |
 
 Data Project Plan dan Trello masuk ke **staging** apa adanya. Validasi kualitas data (DIG-31)
 memeriksa setiap impor, lalu ETL (DIG-29) menormalisasi dan memuatnya ke final sources. Hasil
@@ -41,7 +41,7 @@ validasi bisa dilihat di **Data > Kualitas data** (A.8).
 | Alias identitas | `master_data:write` | Administrator Data |
 | Impor CSV beban non-proyek | `import:run` untuk tombol **Impor CSV**, ditambah `workload:read_all` untuk membuka tab **Beban non-proyek** | Administrator Data **dan** System Analyst (atau Kaur/Asman) |
 | Melihat riwayat job impor dan tab **Kualitas data** | `data_quality:read` | Administrator Data, System Analyst |
-| Menjalankan ETL lewat API | `import:run` | Administrator Data |
+| Menjalankan ETL dari tab **Impor dataset** atau lewat API | `import:run` | Administrator Data |
 | Mengambil atau mengubah hari libur | `master_data:write` | Administrator Data |
 
 Tab yang tidak sesuai peran akun tidak ditampilkan. Bila tab yang dibutuhkan tidak muncul,
@@ -55,7 +55,8 @@ minta admin menambahkan perannya (Bagian B.1).
 3. Unggah Project Plan setiap proyek (A.3).
 4. Petakan alias identitas yang belum dikenali (A.5).
 5. Impor beban non-proyek bila ada (A.6).
-6. Jalankan ETL (B.4), lalu periksa hasilnya di **Data > Kualitas data** (A.8).
+6. Jalankan ETL dengan tombol **Jalankan ETL** setelah unggah Project Plan (A.3) atau lewat B.4,
+   lalu periksa hasilnya di **Data > Kualitas data** (A.8).
 
 Alias dan pemetaan list cukup diisi sekali. Setelah impor berikutnya, cek lagi apakah ada
 list atau identitas baru yang belum dipetakan.
@@ -84,6 +85,14 @@ Menu **Data > Impor dataset**.
 7. Klik **Impor N baris ke staging**.
 
 ![Notifikasi impor tersimpan](img/panduan-impor/02-impor-tersimpan.png)
+
+8. **Jalankan ETL.** Notifikasi impor memuat tombol **Jalankan ETL untuk PRJ-xxx** (DIG-249).
+   ETL tidak berjalan otomatis, jadi impor beberapa berkas dulu tetap boleh. Tombol dikunci
+   selama ETL berjalan. Ringkasan hasil menyebut jumlah baris Project Plan, task yang ditambah,
+   diperbarui, tidak berubah, dan ditolak, dependency yang ditolak, serta jumlah masalah dan
+   konflik. Dari ringkasan itu ada tautan ke **Kualitas data** (A.8) dan, bila ada konflik,
+   ke **Konflik impor** (B.4). ETL tidak membentuk ulang event log; klik **Bentuk ulang event
+   log** di tab **Pemetaan Trello** (A.4) bila perlu.
 
 Hal yang perlu diketahui:
 
@@ -290,8 +299,9 @@ dan `IMPORT_STALE_MINUTES` (bawaan 120).
 ### B.4 Menjalankan ETL ke final sources
 
 ETL memuat batch Project Plan sukses terakhir tiap proyek, digabung dengan riwayat Trello, ke
-`tasks`, `task_dependencies`, dan `assignments`. Belum ada tombol di aplikasi; ETL dijalankan
-lewat API atau terminal server, dan aman diulang.
+`tasks`, `task_dependencies`, dan `assignments`. ETL aman diulang. Untuk proyek yang baru
+diimpor, jalankan dari tombol **Jalankan ETL** di tab **Impor dataset** (A.3 langkah 8). Untuk
+semua proyek sekaligus, atau proyek tanpa impor baru, gunakan API atau terminal server.
 
 - API (izin `import:run`): `POST /api/v1/data/etl/run?project_id=PRJ-001`. Tanpa `project_id`,
   semua proyek yang punya batch dimuat. Proyek tanpa batch Project Plan sukses menjawab 404.
@@ -394,5 +404,8 @@ Folder `--out` berisi `ringkasan.csv`, `temuan.csv`, `baris_ditolak.csv`, `kelen
 
 - **Ekspor JSON Trello** belum bisa diunggah dari aplikasi; impor Trello hanya lewat Trello API
   (B.3).
-- **Impor riwayat commit TeamGit** dan **ETL** belum punya tombol di aplikasi; keduanya
-  dijalankan lewat API atau terminal (B.4, B.5).
+- **Impor riwayat commit TeamGit** belum punya tombol di aplikasi; dijalankan lewat API atau
+  terminal (B.5).
+- Tombol **Jalankan ETL** hanya muncul setelah unggah Project Plan dan hanya memuat proyek
+  berkas itu. ETL untuk semua proyek tetap lewat API atau terminal (B.4). ETL tidak membentuk
+  ulang event log.
