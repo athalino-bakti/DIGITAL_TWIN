@@ -1,9 +1,9 @@
 """Nilai impor yang ditolak saat konflik dipertahankan (kept)
 
-Jira: DIG-242 (story DIG-36). `kept_incoming` menyimpan nilai impor yang ditolak System Analyst
-saat konflik ditutup `kept`. Impor berikutnya yang membawa nilai yang sama tidak menimpa nilai
-aplikasi dan tidak dilaporkan ulang; nilai impor lain (Project Plan sudah berubah) diterapkan
-seperti biasa. Tabel internal J&C, tidak mengubah kontrak dengan tWinner.
+Jira: DIG-242 (story DIG-36). `kept_incoming` menyimpan nilai impor yang ditolak pengelola
+master data saat konflik ditutup `kept`. Impor berikutnya yang membawa nilai yang sama tidak
+menimpa nilai aplikasi dan tidak dilaporkan ulang; nilai impor lain (Project Plan sudah
+berubah) diterapkan seperti biasa. Tabel internal J&C, tidak mengubah kontrak dengan tWinner.
 
 Revision ID: 0038
 Revises: 0037

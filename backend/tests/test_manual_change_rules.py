@@ -155,3 +155,21 @@ def test_status_group_is_taken_whole_when_the_import_moves_one_column():
         "actual_finish": None,
     }
     assert moved.kept == []
+
+
+def test_kept_columns_join_a_new_status_group_conflict():
+    """Konflik baru di kelompok status ikut membawa kolom berpenanda kept (review #90)."""
+    kept = {
+        "status": KeptValue("done", "in_progress"),
+        "dod_fulfilled": KeptValue("true", "false"),
+    }
+    current = {"status": "done", "actual_finish": date(2026, 11, 5), "dod_fulfilled": True}
+    incoming = {"status": "in_progress", "actual_finish": None, "dod_fulfilled": False}
+    pending = {"actual_finish": change("actual_finish", "2026-11-05")}
+    result = merge_task_import(current, incoming, pending, kept)
+    assert result.updates == {} and result.kept == []
+    assert {c.field: c.held_with for c in result.conflicts} == {
+        "actual_finish": None,
+        "status": "actual_finish",
+        "dod_fulfilled": "actual_finish",
+    }

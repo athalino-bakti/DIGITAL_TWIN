@@ -13,7 +13,8 @@ const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeSty
 
 /**
  * Tab Konflik impor (DIG-242): kolom task yang diubah dari aplikasi tidak ditimpa impor Project
- * Plan. Di sini System Analyst memilih mempertahankan nilai aplikasi atau mengambil nilai impor.
+ * Plan. Di sini Admin Data (atau System Analyst yang memegang peran master data, `master_data:write`)
+ * memilih mempertahankan nilai aplikasi atau mengambil nilai impor.
  * Status dan tanggal aktual dikonfirmasi bersama supaya kombinasinya tetap sah.
  */
 export function ConflictsPanel() {

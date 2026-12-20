@@ -156,3 +156,26 @@ def test_manual_change_after_kept_cancels_the_mark(client, db, setup):  # noqa: 
     task, report = load_one(db, setup, REOPENED)
     assert (task.status, report.conflicts) == ("in_progress", [])
     assert kept_values(db, ["TSK-0001"]) == {}
+
+
+def test_new_conflict_after_kept_still_covers_the_whole_status_group(client, db, setup):  # noqa: F811
+    """Kolom yang pernah dipertahankan ikut dilaporkan bila kolom status lain konflik lagi.
+
+    Temuan review Davi di #90: tanpa ini laporan hanya berisi actual_finish, dan import_taken
+    menghasilkan task selesai tanpa tanggal selesai.
+    """
+    dod_conflict(client, db, setup)
+    assert resolve(client, "kept").status_code == 200
+    response = client.patch(
+        "/api/v1/data/tasks/TSK-0001/status", json={"actual_finish": "2026-11-05"}
+    )
+    assert response.status_code == 200, response.text
+    load_one(db, setup, REOPENED)
+    [item] = client.get(URL).json()
+    assert {f["field"] for f in item["fields"]} == {"status", "actual_finish", "dod_fulfilled"}
+
+    response = resolve(client, "import_taken")
+    assert response.status_code == 200, response.text
+    db.expire_all()
+    task = db.get(Task, "TSK-0001")
+    assert (task.status, task.actual_finish, task.dod_fulfilled) == ("in_progress", None, False)

@@ -6,7 +6,7 @@ Impor berikutnya (ETL DIG-134) membaca baris yang belum punya `resolution` supay
 perubahan itu tidak tertimpa tanpa konfirmasi (AC DIG-36). Bukan kolom baru di D-05,
 jadi tidak mengubah kontrak dengan tWinner.
 
-Konflik dikonfirmasi System Analyst (DIG-242): `kept` (nilai aplikasi dipertahankan) atau
+Konflik dikonfirmasi pengelola master data (DIG-242): `kept` (nilai aplikasi dipertahankan) atau
 `import_taken` (nilai impor diterapkan). Pada `kept`, `kept_incoming` menyimpan nilai impor
 yang ditolak, supaya impor berikutnya dengan nilai yang sama tidak menimpanya lagi.
 """

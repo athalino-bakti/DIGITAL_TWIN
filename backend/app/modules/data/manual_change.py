@@ -8,7 +8,7 @@ task dengan perubahan yang masih terbuka (`open_changes`):
 - kolom tanpa perubahan manual yang terbuka: impor menimpa seperti biasa;
 - nilai impor sama dengan nilai sekarang: sumber sudah menyusul, perubahan ditutup `caught_up`;
 - nilai impor berbeda: kolom itu tidak ditimpa dan dilaporkan sebagai konflik, untuk
-  dikonfirmasi System Analyst (`kept` atau `import_taken`);
+  dikonfirmasi pengelola master data (`kept` atau `import_taken`);
 - status, `actual_start`, `actual_finish`, dan `dod_fulfilled` saling terkait (aturan
   `check_task_status_rules` dan CHECK tanggal di D-05). Bila salah satunya konflik, kolom lain
   di kelompok itu juga ditahan, supaya nilai aplikasi dan nilai impor tidak tercampur menjadi
@@ -225,8 +225,10 @@ def merge_task_import(
             )
     trigger = next((c for c in result.conflicts if c.field in STATUS_GROUP), None)
     if trigger is not None:
-        for name in [n for n in result.updates if n in STATUS_GROUP]:
-            value = result.updates.pop(name)
+        # Kolom berpenanda `kept` ikut dilaporkan, supaya kelompoknya tetap dikonfirmasi utuh.
+        group = [n for n in incoming if n in STATUS_GROUP and (n in result.updates or n in held)]
+        for name in group:
+            value = result.updates.pop(name) if name in result.updates else held.pop(name)
             result.conflicts.append(
                 ImportConflict(
                     name, to_text(current.get(name)), to_text(value), trigger.change, trigger.field
