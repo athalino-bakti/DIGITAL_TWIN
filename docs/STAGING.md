@@ -75,11 +75,14 @@ sudah dimuat tanpa opsi itu, jalankan `python -m synthetic.load --trello-only` d
 tidak diduplikasi atau ditimpa, jadi staging lama cukup menjalankannya sekali lagi untuk mengisi
 alias.
 
-Sebelum sesi UAT, tambahkan `--uat` (DIG-250), misalnya `python -m synthetic.load --trello-only
---uat --seed 7 --as-of 2026-12-18` untuk staging yang sudah terisi. Opsi ini membiarkan satu
-member papan dan list "QA" belum terpetakan (bahan UAT-06 dan UAT-07; pemetaan yang sudah diubah
-orang tidak disentuh), memuat riwayat commit sintetis ke staging TeamGit (UAT-06), dan mencetak
-ID anggota untuk akun `uat_anggota` (UAT-10).
+Untuk uji yang mencakup UAT-06, UAT-07, atau UAT-10, tambahkan `--uat` (DIG-250), misalnya
+`python -m synthetic.load --trello-only --uat --seed 7 --as-of 2026-12-18` untuk staging yang sudah
+terisi. Opsi ini membiarkan satu member papan dan list "QA" belum terpetakan (pemetaan yang sudah
+diubah orang tidak disentuh), memuat riwayat commit sintetis ke staging TeamGit, dan mencetak ID
+anggota untuk akun `uat_anggota`. Jangan jalankan selama pengguna PuTI masih mengisi form UAT,
+karena form itu tidak memuat ketiga skenario tersebut. Sesudahnya, `--trello-only` tanpa `--uat`
+mengembalikan alias dan pemetaan list QA. Cadangan basis data untuk baseline final dibuat dari
+keadaan tanpa `--uat`.
 
 Untuk UAT atau demo, pilih tanggal acuan dekat tanggal pelaksanaan supaya ada proyek aktif dan
 task yang terlambat, misalnya `--seed 7 --as-of 2026-12-18` (2 proyek aktif, 14 task lewat

@@ -19,7 +19,7 @@ Setiap peserta memakai akun sesuai perannya. Akun dibuat Admin IT di staging seb
 | --- | --- | --- | --- |
 | `uat_kaur` | `kaur_asman` | Kaur/Asman PuTI | |
 | `uat_sa` | `system_analyst` | System Analyst PuTI | |
-| `uat_anggota` | `anggota_tim` | Anggota tim pengembang | Ditautkan ke anggota yang punya task Dikerjakan dan task lewat rencana (UAT-10): isi `--resource-id` dengan ID yang dicetak `synthetic.load --uat` (Persiapan langkah 2) |
+| `uat_anggota` | `anggota_tim` | Anggota tim pengembang | Ditautkan ke anggota yang punya task Dikerjakan dan task lewat rencana (UAT-10): isi `--resource-id` dengan ID yang dicetak `synthetic.load --uat` (Persiapan langkah 2), atau anggota lain yang punya task Dikerjakan atau Dalam QA yang sudah lewat rencana |
 | `uat_admdata` | `admin_data` | System Analyst PuTI | Peran Admin Data saja, untuk menguji fungsi pengelolaan data |
 | `uat_sa_admdata` | `system_analyst` dan `admin_data` | System Analyst PuTI | Gabungan seperti di PuTI, karena SA merangkap Admin Data. Dipakai di UAT-08: tab Beban non-proyek butuh `workload:read_all` (dimiliki SA), sedangkan impor dan tambah beban butuh `import:run` dan `master_data:write` (dimiliki Admin Data) |
 | `uat_adminit` | `admin_it` | Tim J&C | Membuat akun uji lain lewat halaman Kelola user, serta skenario UAT-22 dan UAT-34 |
@@ -36,7 +36,7 @@ Ulangi untuk akun lain dengan peran masing-masing. Akun dengan dua peran cukup m
 ## Persiapan
 
 1. Staging berjalan dengan versi `main` terakhir dan endpoint `/api/v1/health/ready` membalas `200`.
-2. Basis data staging diisi data sintetis lewat `docker compose -f compose.prod.yaml --env-file staging.env exec api python -m synthetic.load --uat` (lihat [STAGING.md](STAGING.md)), sehingga semua peserta melihat data yang sama. Perintah ini hanya berjalan bila D-01 sampai D-11 masih kosong; untuk staging yang sudah terisi, pakai `--trello-only --uat` dengan `--seed` dan `--as-of` yang sama seperti saat data dimuat. Opsi `--uat` menyisakan satu identitas Trello dan list "QA" yang belum terpetakan (UAT-06, UAT-07), memuat riwayat commit sintetis (UAT-06), dan mencetak ID anggota untuk `uat_anggota` (UAT-10). Data ini fiktif dan tidak memuat data pribadi anggota PuTI.
+2. Basis data staging diisi data sintetis lewat `docker compose -f compose.prod.yaml --env-file staging.env exec api python -m synthetic.load --with-trello` (lihat [STAGING.md](STAGING.md)), sehingga semua peserta melihat data yang sama. Perintah ini hanya berjalan bila D-01 sampai D-11 masih kosong. Bila sesi mencakup UAT-06, UAT-07, atau UAT-10 (uji internal atau sesi yang didampingi), jalankan juga `--trello-only --uat` dengan `--seed` dan `--as-of` yang sama: opsi ini menyisakan satu identitas Trello dan list "QA" yang belum terpetakan, memuat riwayat commit sintetis, dan mencetak ID anggota untuk `uat_anggota`. Form UAT untuk PuTI tidak memuat ketiga skenario itu, jadi sesi PuTI memakai data tanpa `--uat`. Setelah uji internal, jalankan `--trello-only` tanpa `--uat` untuk mengembalikan pemetaan. Data ini fiktif dan tidak memuat data pribadi anggota PuTI.
 3. Di laptop fasilitator, buat berkas uji dengan `python -m synthetic --seed 42 --as-of 2026-11-06 --dirty` (hasilnya berupa CSV di `synthetic-output`, tidak mengisi basis data), lalu siapkan:
    - `raw/project_plan/project_plan_PRJ-001.csv` (bersih) untuk UAT-04,
    - `dirty/raw/project_plan/` satu berkas kotor untuk UAT-05,
