@@ -8,11 +8,17 @@ task dengan perubahan yang masih terbuka (`open_changes`):
 - kolom tanpa perubahan manual yang terbuka: impor menimpa seperti biasa;
 - nilai impor sama dengan nilai sekarang: sumber sudah menyusul, perubahan ditutup `caught_up`;
 - nilai impor berbeda: kolom itu tidak ditimpa dan dilaporkan sebagai konflik, untuk
-  dikonfirmasi System Analyst (`kept` atau `import_taken`);
+  dikonfirmasi pengelola master data (`kept` atau `import_taken`);
 - status, `actual_start`, `actual_finish`, dan `dod_fulfilled` saling terkait (aturan
   `check_task_status_rules` dan CHECK tanggal di D-05). Bila salah satunya konflik, kolom lain
   di kelompok itu juga ditahan, supaya nilai aplikasi dan nilai impor tidak tercampur menjadi
   kombinasi yang tidak valid, misalnya mulai manual 10 Nov dengan selesai impor 4 Nov.
+
+Konflik yang ditutup `kept` (DIG-242) meninggalkan penanda: nilai aplikasi dan nilai impor yang
+ditolak. Selama nilai task masih nilai aplikasi itu dan impor membawa nilai yang sama, kolom
+tidak ditimpa dan tidak dilaporkan ulang. Nilai impor lain berarti Project Plan sudah berubah,
+jadi impor diterapkan seperti biasa. Kelompok status tetap utuh: bila impor mengubah salah satu
+kolomnya, seluruh kelompok diambil dari impor, bukan sebagian dari penanda `kept`.
 
 Usulan desain dan pertanyaan terbuka untuk DIG-134 ada di komentar Jira DIG-162.
 """
@@ -130,6 +136,39 @@ STATUS_GROUP = ("status", "actual_start", "actual_finish", "dod_fulfilled")
 
 
 @dataclass(frozen=True)
+class KeptValue:
+    """Penanda konflik yang ditutup `kept`: nilai aplikasi dan nilai impor yang ditolak."""
+
+    value: str | None
+    incoming: str | None
+
+
+def kept_values(db: Session, task_ids: Iterable[str]) -> dict[str, dict[str, KeptValue]]:
+    """Per task, per kolom: penanda `kept` bila baris terakhir kolom itu ditutup `kept`.
+
+    Baris yang lebih baru (perubahan dari aplikasi, `import_taken`, `caught_up`) membatalkan
+    penanda, karena keputusan itu sudah tidak berlaku.
+    """
+    ids = list(task_ids)
+    if not ids:
+        return {}
+    latest = (
+        select(func.max(TaskManualChange.change_id))
+        .where(TaskManualChange.task_id.in_(ids))
+        .group_by(TaskManualChange.task_id, TaskManualChange.field)
+    )
+    rows = db.scalars(
+        select(TaskManualChange).where(
+            TaskManualChange.change_id.in_(latest), TaskManualChange.resolution == "kept"
+        )
+    )
+    result: dict[str, dict[str, KeptValue]] = {}
+    for row in rows:
+        result.setdefault(row.task_id, {})[row.field] = KeptValue(row.new_value, row.kept_incoming)
+    return result
+
+
+@dataclass(frozen=True)
 class ImportConflict:
     """Kolom yang tidak ditimpa impor karena sudah diubah dari aplikasi.
 
@@ -149,21 +188,34 @@ class MergeResult:
     updates: dict[str, Any] = field(default_factory=dict)
     conflicts: list[ImportConflict] = field(default_factory=list)
     caught_up: list[int] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)  # kolom yang ditahan penanda `kept`
 
 
 def merge_task_import(
-    current: Mapping[str, Any], incoming: Mapping[str, Any], pending: Mapping[str, OpenChange]
+    current: Mapping[str, Any],
+    incoming: Mapping[str, Any],
+    pending: Mapping[str, OpenChange],
+    kept: Mapping[str, KeptValue] | None = None,
 ) -> MergeResult:
     """Tentukan kolom mana yang boleh ditimpa impor untuk satu task. Fungsi murni.
 
     `current` dan `incoming` berisi nilai kolom task (tipe Python apa pun yang bisa diubah
-    `to_text`); `pending` adalah hasil `open_changes` untuk task tersebut.
+    `to_text`); `pending` adalah hasil `open_changes` dan `kept` hasil `kept_values` untuk task
+    tersebut.
     """
+    kept = kept or {}
     result = MergeResult()
+    held: dict[str, Any] = {}
     for name, value in incoming.items():
         change = pending.get(name)
         if change is None:
-            if to_text(value) != to_text(current.get(name)):
+            now, new = to_text(current.get(name)), to_text(value)
+            mark = kept.get(name)
+            if new == now:
+                continue
+            if mark is not None and mark.value == now and mark.incoming == new:
+                held[name] = value
+            else:
                 result.updates[name] = value
         elif to_text(value) == to_text(current.get(name)):
             result.caught_up.extend(change.change_ids)
@@ -173,13 +225,20 @@ def merge_task_import(
             )
     trigger = next((c for c in result.conflicts if c.field in STATUS_GROUP), None)
     if trigger is not None:
-        for name in [n for n in result.updates if n in STATUS_GROUP]:
-            value = result.updates.pop(name)
+        # Kolom berpenanda `kept` ikut dilaporkan, supaya kelompoknya tetap dikonfirmasi utuh.
+        group = [n for n in incoming if n in STATUS_GROUP and (n in result.updates or n in held)]
+        for name in group:
+            value = result.updates.pop(name) if name in result.updates else held.pop(name)
             result.conflicts.append(
                 ImportConflict(
                     name, to_text(current.get(name)), to_text(value), trigger.change, trigger.field
                 )
             )
+    elif any(n in STATUS_GROUP for n in result.updates):
+        # Impor mengubah kelompok status: ambil seluruh kelompok dari impor.
+        for name in [n for n in held if n in STATUS_GROUP]:
+            result.updates[name] = held.pop(name)
+    result.kept = list(held)
     return result
 
 

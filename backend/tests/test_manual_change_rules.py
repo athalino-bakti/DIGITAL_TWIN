@@ -3,7 +3,7 @@
 from datetime import date, datetime
 
 from app.modules.data.enums import TaskStatus
-from app.modules.data.manual_change import OpenChange, merge_task_import, to_text
+from app.modules.data.manual_change import KeptValue, OpenChange, merge_task_import, to_text
 
 
 def change(field, new_value, ids=(1,)):
@@ -110,3 +110,66 @@ def test_conflict_outside_the_group_does_not_hold_status():
 def test_columns_only_in_incoming_are_passed_through():
     result = merge_task_import({}, {"task_name": "Form cuti"}, {})
     assert result.updates == {"task_name": "Form cuti"}
+
+
+# --- DIG-242: penanda konflik yang dipertahankan (kept) ---------------------------------------
+
+
+def test_kept_value_holds_the_same_incoming_value():
+    kept = {"priority_rank": KeptValue("2", "5")}
+    result = merge_task_import({"priority_rank": 2}, {"priority_rank": 5}, {}, kept)
+    assert (result.updates, result.conflicts, result.kept) == ({}, [], ["priority_rank"])
+
+
+def test_kept_value_gives_way_to_a_new_incoming_value():
+    kept = {"priority_rank": KeptValue("2", "5")}
+    result = merge_task_import({"priority_rank": 2}, {"priority_rank": 4}, {}, kept)
+    assert (result.updates, result.kept) == ({"priority_rank": 4}, [])
+
+
+def test_kept_value_is_ignored_once_the_task_value_changed():
+    """Nilai task bukan lagi nilai yang dipertahankan, jadi keputusannya sudah tidak berlaku."""
+    kept = {"priority_rank": KeptValue("2", "5")}
+    result = merge_task_import({"priority_rank": 3}, {"priority_rank": 5}, {}, kept)
+    assert result.updates == {"priority_rank": 5}
+
+
+def test_status_group_is_taken_whole_when_the_import_moves_one_column():
+    kept = {
+        "status": KeptValue("done", "in_progress"),
+        "actual_finish": KeptValue("2026-11-04", None),
+    }
+    current = {
+        "status": "done",
+        "actual_start": date(2026, 11, 2),
+        "actual_finish": date(2026, 11, 4),
+    }
+    same = {"status": "in_progress", "actual_start": date(2026, 11, 2), "actual_finish": None}
+    held = merge_task_import(current, same, {}, kept)
+    assert (held.updates, sorted(held.kept)) == ({}, ["actual_finish", "status"])
+
+    moved = merge_task_import(current, same | {"actual_start": date(2026, 11, 3)}, {}, kept)
+    assert moved.updates == {
+        "status": "in_progress",
+        "actual_start": date(2026, 11, 3),
+        "actual_finish": None,
+    }
+    assert moved.kept == []
+
+
+def test_kept_columns_join_a_new_status_group_conflict():
+    """Konflik baru di kelompok status ikut membawa kolom berpenanda kept (review #90)."""
+    kept = {
+        "status": KeptValue("done", "in_progress"),
+        "dod_fulfilled": KeptValue("true", "false"),
+    }
+    current = {"status": "done", "actual_finish": date(2026, 11, 5), "dod_fulfilled": True}
+    incoming = {"status": "in_progress", "actual_finish": None, "dod_fulfilled": False}
+    pending = {"actual_finish": change("actual_finish", "2026-11-05")}
+    result = merge_task_import(current, incoming, pending, kept)
+    assert result.updates == {} and result.kept == []
+    assert {c.field: c.held_with for c in result.conflicts} == {
+        "actual_finish": None,
+        "status": "actual_finish",
+        "dod_fulfilled": "actual_finish",
+    }

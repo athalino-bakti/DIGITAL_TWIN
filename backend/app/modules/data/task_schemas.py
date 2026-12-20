@@ -3,7 +3,7 @@
 Dipisah dari `schemas.py` supaya PR modul Data yang berjalan paralel tidak saling bentrok.
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -57,3 +57,36 @@ class TaskPlanningUpdate(BaseModel):
     story_points: Literal[1, 2, 3, 5, 8, 13, 21] | None = Field(
         default=None, description="Kirim null untuk mengosongkan"
     )
+
+
+class TaskConflictField(BaseModel):
+    """Satu kolom yang tidak ditimpa impor (DIG-242). Nilai berupa teks kontrak D-05."""
+
+    field: str
+    current: str | None = Field(description="Nilai di aplikasi sekarang")
+    incoming: str | None = Field(description="Nilai dari impor Project Plan terakhir")
+    held_with: str | None = Field(
+        description="Terisi bila kolom ini tidak diubah dari aplikasi, tetapi ikut ditahan karena "
+        "kolom kelompok status ini konflik"
+    )
+    source: str = Field(description="Jalur perubahan manual: status_update, change_event, ...")
+    changed_at: datetime
+    changed_by: str | None
+
+
+class TaskConflictRead(BaseModel):
+    task_id: str
+    task_name: str
+    project_id: str
+    import_job_id: int
+    fields: list[TaskConflictField]
+
+
+class TaskConflictResolve(BaseModel):
+    """Kolom kelompok status (status, actual_start, actual_finish, dod_fulfilled) selalu
+    dikonfirmasi bersama, jadi cukup kirim salah satunya."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field: str
+    resolution: Literal["kept", "import_taken"]

@@ -14,11 +14,18 @@ from app.modules.auth import service as auth_service
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.models import AppUser
 from app.modules.auth.permissions import Perm
+from app.modules.data import task_conflict_service as conflicts
 from app.modules.data import task_service as service
 from app.modules.data.enums import PROJECT_ID_PATTERN, ROLE_ID_PATTERN, TASK_ID_PATTERN, TaskStatus
 from app.modules.data.router import to_http
 from app.modules.data.service import ConflictError, DataValidationError
-from app.modules.data.task_schemas import TaskPlanningUpdate, TaskRead, TaskStatusUpdate
+from app.modules.data.task_schemas import (
+    TaskConflictRead,
+    TaskConflictResolve,
+    TaskPlanningUpdate,
+    TaskRead,
+    TaskStatusUpdate,
+)
 
 router = APIRouter(prefix="/data", tags=["Data"])
 
@@ -111,5 +118,41 @@ def update_task_planning(
 ) -> TaskRead:
     try:
         return service.update_task_planning(db, task_id, payload, user)
+    except (service.TaskNotFoundError, DataValidationError, ConflictError) as exc:
+        raise to_http(exc) from exc
+
+
+@router.get(
+    "/task-conflicts",
+    response_model=list[TaskConflictRead],
+    summary="Konflik perubahan manual vs impor yang belum dikonfirmasi (DIG-242)",
+)
+def list_task_conflicts(
+    db: Db,
+    user: Writer,
+    project_id: Annotated[str | None, Query(pattern=PROJECT_ID_PATTERN)] = None,
+) -> list[TaskConflictRead]:
+    """Dari laporan ETL job Project Plan terakhir tiap proyek. Konflik yang perubahan manualnya
+    sudah ditutup, atau nilai task-nya sudah sama dengan impor, tidak ditampilkan."""
+    return conflicts.list_conflicts(db, project_id)
+
+
+@router.post(
+    "/task-conflicts/{task_id}",
+    response_model=list[TaskConflictRead],
+    responses={
+        **NOT_FOUND,
+        status.HTTP_409_CONFLICT: {"description": "Konflik tidak ditemukan atau sudah ditutup"},
+    },
+    summary="Konfirmasi konflik: pertahankan nilai aplikasi atau ambil nilai impor (DIG-242)",
+)
+def resolve_task_conflict(
+    db: Db, user: Writer, task_id: TaskIdPath, payload: TaskConflictResolve
+) -> list[TaskConflictRead]:
+    """`kept`: nilai aplikasi dipertahankan, dan impor berikutnya dengan nilai yang sama tidak
+    menimpanya. `import_taken`: nilai impor diterapkan setelah dicek aturan status dan tanggal
+    aktual. Kelompok status dikonfirmasi bersama. Mengembalikan sisa konflik task ini."""
+    try:
+        return conflicts.resolve_conflict(db, task_id, payload.field, payload.resolution, user)
     except (service.TaskNotFoundError, DataValidationError, ConflictError) as exc:
         raise to_http(exc) from exc

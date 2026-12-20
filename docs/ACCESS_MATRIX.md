@@ -65,6 +65,8 @@ Keterangan: ✓ boleh, – ditolak 403. Endpoint selain publik menolak permintaa
 | DELETE | `/data/resources/{resource_id}` | `master_data:write` | – | – | – | ✓ | – |
 | GET | `/data/roles` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | PATCH | `/data/roles/{role_id}` | `master_data:write` | – | – | – | ✓ | – |
+| GET | `/data/task-conflicts` | `master_data:write` | – | – | – | ✓ | – |
+| POST | `/data/task-conflicts/{task_id}` | `master_data:write` | – | – | – | ✓ | – |
 | GET | `/data/tasks` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | GET | `/data/tasks/{task_id}` | `master_data:read` | ✓ | ✓ | ✓ | ✓ | – |
 | GET | `/data/tasks/{task_id}/assignments` | `workload:read_all` | ✓ | ✓ | – | – | – |

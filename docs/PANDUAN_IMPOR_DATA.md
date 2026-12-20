@@ -316,6 +316,17 @@ di aplikasi (status task, kompleksitas, change request, blocker) tidak ditimpa E
 dilaporkan sebagai konflik. Status, tanggal mulai, tanggal selesai aktual, dan DoD ditahan
 bersama bila salah satunya konflik, supaya tidak tercampur menjadi kombinasi yang tidak valid.
 
+Konflik dikonfirmasi di **Data > Konflik impor** (DIG-242, izin `master_data:write`). Tiap
+baris menampilkan nilai aplikasi, nilai impor, dan siapa yang mengubahnya. Pilih:
+
+- **Pertahankan**: nilai aplikasi tetap dipakai. ETL berikutnya dengan nilai Project Plan yang
+  sama tidak menimpanya dan tidak melaporkannya lagi. Bila Project Plan kemudian berubah ke nilai
+  lain, nilai baru itu diterapkan seperti biasa.
+- **Ambil nilai impor**: nilai Project Plan diterapkan setelah dicek aturan status dan tanggal
+  aktual. Status dan tanggal aktual selalu dikonfirmasi bersama.
+
+Setiap keputusan tercatat di audit log beserta nomor job impor asal konfliknya.
+
 ### B.5 Mengunggah riwayat commit TeamGit
 
 Belum ada tombol di aplikasi; riwayat commit diunggah lewat API (izin `import:run`, DIG-27).
@@ -385,6 +396,3 @@ Folder `--out` berisi `ringkasan.csv`, `temuan.csv`, `baris_ditolak.csv`, `kelen
   (B.3).
 - **Impor riwayat commit TeamGit** dan **ETL** belum punya tombol di aplikasi; keduanya
   dijalankan lewat API atau terminal (B.4, B.5).
-- **Konfirmasi konflik** antara perubahan manual dan impor (pertahankan nilai aplikasi atau ambil
-  nilai impor) belum ada di aplikasi (DIG-242). Sampai itu tersedia, kolom yang konflik tetap
-  memakai nilai aplikasi sampai nilai impor menyusul atau diubah lagi lewat form.
