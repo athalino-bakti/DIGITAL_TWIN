@@ -231,3 +231,36 @@ def test_uat_on_loaded_staging_reopens_the_gaps(empty):
     )
     loader.load_trello(empty, world, uat=True)
     assert scalar(empty, "SELECT phase FROM trello_list_mapping WHERE list_name = 'QA'") == "bugfix"
+
+
+def test_uat_keeps_trello_alias_remapped_by_user(empty):
+    """Review #95: alias member celah yang sudah dipetakan ulang pengguna ke resource lain tidak
+    ikut dihapus oleh --trello-only --uat."""
+    world = build_world(7, date(2026, 12, 18))
+    loader.load(empty, 7, date(2026, 12, 18), with_trello=True)
+    board = loader.trello_board(world)
+    gap = next(m for m in board["members"] if m["username"] == loader.uat_unmapped_member(board))
+    other = scalar(
+        empty,
+        "SELECT r.resource_id FROM resources r JOIN resource_alias a USING (resource_id)"
+        f" WHERE a.source = 'trello' AND a.alias_key <> '{gap['id'].lower()}'"
+        " ORDER BY r.resource_id LIMIT 1",
+    )
+    empty.execute(
+        text(
+            "UPDATE resource_alias SET resource_id = :rid"
+            " WHERE source = 'trello' AND alias_key = :key"
+        ),
+        {"rid": other, "key": gap["id"].lower()},
+    )
+
+    loader.load_trello(empty, world, uat=True)
+
+    assert (
+        scalar(
+            empty,
+            "SELECT resource_id FROM resource_alias"
+            f" WHERE source = 'trello' AND alias_key = '{gap['id'].lower()}'",
+        )
+        == other
+    )

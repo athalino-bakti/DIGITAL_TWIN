@@ -187,10 +187,19 @@ def load_trello(connection: Connection, world: World, uat: bool = False) -> dict
                 )
                 .values(status=None, phase=None)
             )
+            # Alias member celah dihapus hanya bila masih menunjuk resource sintetisnya; alias
+            # yang sudah dipetakan ulang pengguna dibiarkan (review #95).
             gap = next(m for m in board["members"] if m["username"] == uat_unmapped_member(board))
+            synthetic_resource = next(
+                r.resource_id
+                for r in world.resources
+                if r.aliases["trello_username"] == gap["username"]
+            )
             session.execute(
                 delete(ResourceAlias).where(
-                    ResourceAlias.source == "trello", ResourceAlias.alias_key == gap["id"].lower()
+                    ResourceAlias.source == "trello",
+                    ResourceAlias.alias_key == gap["id"].lower(),
+                    ResourceAlias.resource_id == synthetic_resource,
                 )
             )
         aliased = len(
