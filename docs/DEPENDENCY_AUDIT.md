@@ -62,3 +62,4 @@ terjadwal.
 | --- | --- | --- |
 | 2026-11-15 | `certifi` 2026.7.22 (PYSEC-2026-4320), `opentelemetry-api` 1.45.0 (CVE-2026-114603, CVE-2026-126360), `vite` 7.3.6 (5 advisory termasuk GHSA-9jrq-w75r-8gcw), `vitest` 3.2.7 dengan `tinypool` dan `@vitest/mocker` (2 kritis, 1 moderate) | `certifi` 2026.10.23, `opentelemetry-api` 1.45.2, `vite` 7.3.8, `vitest` 5.1.0. Build, 47 tes frontend, dan tes backend tetap lulus. |
 | 2026-11-16 | `npm audit signatures` gagal `EMISSINGSIGNATUREKEY` untuk `magic-string` 1.4.5: attestation provenance-nya tidak bisa dicocokkan npm 10 bawaan Node 22.12 dengan kunci registry | Langkah verifikasi memakai npm 11.21.2 lewat `npx`; paketnya tidak diubah |
+| 2026-12-28 | `parse5` 7.3.0 (GHSA-wp8c-jm64-5g84, tinggi), dibawa `jsdom` 26.1.0 yang hanya dipakai tes | `jsdom` 28.1.0, `parse5` ikut naik ke 8.1.1. Build dan 267 tes frontend tetap lulus. |
