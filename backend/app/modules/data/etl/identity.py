@@ -3,7 +3,8 @@
 Satu-satunya aturan pencocokan adalah `resource_alias_service.alias_key`, yang sama dengan
 endpoint alias dan daftar identitas belum terpetakan (DIG-111). Tidak ada pencocokan kabur:
 identitas yang belum dipetakan dilaporkan sebagai `Problem` dan `resource_id`-nya dibiarkan
-kosong, sehingga aturan kelengkapan DIG-31 menolak baris itu sampai aliasnya dipetakan.
+kosong, sehingga validasi menolak baris itu sampai aliasnya dipetakan. PIC Project Plan dilaporkan
+sebagai rujukan tidak dikenal, DQ-ASG-004 (DIG-252).
 """
 
 from collections.abc import Mapping
