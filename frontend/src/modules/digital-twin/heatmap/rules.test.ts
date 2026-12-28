@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HeatmapCategory, HeatmapCell, HeatmapRow, HeatmapWeek } from './api';
-import { capacityFormula, formulaNote, mandaysText, cellAt, cellDetails, describeCell, formatRli, hasOverload, holidayNote, isOverload, rangeLabel, shortDate, summaryText, visibleRows, weekLabel } from './rules';
+import { capacityFormula, formulaNote, mandaysText, cellAt, cellDetails, describeCell, formatRli, hasOverload, holidayNote, isOverload, rangeLabel, rliMeaning, shortDate, summaryText, visibleRows, weekLabel } from './rules';
 
 const CATEGORIES: HeatmapCategory[] = [
   { code: 'rendah', label: 'Rendah', min: null, max: 0.5, overload: false },
@@ -149,6 +149,28 @@ describe('asal angka sel (DIG-237)', () => {
   it('membandingkan mandays dengan hari tersedia, tanpa membagi nol', () => {
     expect(mandaysText({ mandays_total: 5, cell: base })).toBe('Task minggu ini butuh 5,00 mandays, tersedia 4 hari (125%).');
     expect(mandaysText({ mandays_total: 5, cell: { ...base, available_days: 0 } })).toBe('Task minggu ini butuh 5,00 mandays, tersedia 0 hari.');
+  });
+});
+
+describe('arti nilai RLI (DIG-215)', () => {
+  it('menyebut kelebihan beban di atas kapasitas', () => {
+    expect(rliMeaning(1.23)).toBe('Beban 123% dari kapasitas, kelebihan 23%');
+    expect(rliMeaning(1.2)).toBe('Beban 120% dari kapasitas, kelebihan 20%');
+  });
+
+  it('menyebut sisa kapasitas bila belum penuh', () => {
+    expect(rliMeaning(0.75)).toBe('Beban 75% dari kapasitas, tersisa 25%');
+  });
+
+  it('tidak menyebut overload tipis sebagai terpakai penuh, atau sebaliknya', () => {
+    expect(rliMeaning(1)).toBe('Kapasitas terpakai penuh');
+    expect(rliMeaning(1.004)).toBe('Beban sedikit di atas kapasitas');
+    expect(rliMeaning(0.998)).toBe('Kapasitas terpakai penuh');
+  });
+
+  it('menangani beban nol dan minggu tanpa kapasitas', () => {
+    expect(rliMeaning(0)).toBe('Hampir tidak ada beban');
+    expect(rliMeaning(null)).toBe('Tidak ada kapasitas pada minggu ini');
   });
 });
 

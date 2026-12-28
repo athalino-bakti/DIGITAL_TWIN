@@ -85,6 +85,20 @@ export function cellDetails(cell: HeatmapCell): { label: string; value: string }
   ];
 }
 
+/** Panduan membaca angka heatmap, tampil tanpa perlu dibuka (DIG-215, temuan UAT-13). */
+export const RLI_GUIDE = 'Angka di setiap sel adalah beban dibagi kapasitas anggota pada minggu itu. 1,00 berarti kapasitas terpakai penuh, 0,75 berarti terpakai 75%, dan 1,20 berarti beban 20% di atas kapasitas. Klik satu sel untuk melihat asal angkanya.';
+
+/** Arti satu nilai RLI dalam persen kapasitas (DIG-215). */
+export function rliMeaning(rli: number | null): string {
+  if (rli === null) return 'Tidak ada kapasitas pada minggu ini';
+  const percent = Math.round(rli * 100);
+  if (percent > 100) return `Beban ${percent}% dari kapasitas, kelebihan ${percent - 100}%`;
+  if (rli > 1) return 'Beban sedikit di atas kapasitas';
+  if (percent === 100) return 'Kapasitas terpakai penuh';
+  if (percent === 0) return 'Hampir tidak ada beban';
+  return `Beban ${percent}% dari kapasitas, tersisa ${100 - percent}%`;
+}
+
 /** Minggu yang memuat hari libur nasional, untuk penanda di kepala kolom. */
 export function holidayNote(week: HeatmapWeek): string | null {
   if (week.holidays.length === 0) return null;

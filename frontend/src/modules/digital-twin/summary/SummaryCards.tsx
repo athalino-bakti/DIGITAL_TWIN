@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { NavLink } from 'react-router-dom';
 import { formatShort } from '../../data/availability/dates';
 import { STATUS_LABEL } from '../../data/projects/api';
-import { formulaNote } from '../heatmap/rules';
+import { formulaNote, rliMeaning } from '../heatmap/rules';
 import { getSummary, type BaselineSummary } from './api';
 import { buildCards, type CardKey } from './cards';
 
@@ -50,7 +51,7 @@ export function SummaryCards() {
               {open === 'late' && <>Proyeksi selesai = tanggal paling akhir dari task proyek yang tidak dibatalkan; task yang belum selesai dan sudah lewat rencana dihitung paling cepat selesai hari ini. Per {formatShort(summary.as_of)}.</>}
               {open === 'active' && <>Proyek berstatus planning, development, atau testing, urut prioritas.</>}
               {open === 'multi' && <>Anggota dengan peran rangkap, atau yang sedang mengerjakan task dengan peran berbeda dari peran utamanya.</>}
-              {open === 'overload' && <>Anggota dengan Resource Load Index di atas 1,00 pada minggu {formatShort(summary.overloaded_resources.week_start)}, sama dengan tab Beban Resource. {formulaNote(summary.overloaded_resources.provisional, summary.overloaded_resources.formula_version)}</>}
+              {open === 'overload' && <>Resource Load Index (RLI) adalah beban dibagi kapasitas. Daftar ini memuat anggota dengan RLI di atas 1,00 pada minggu {formatShort(summary.overloaded_resources.week_start)}. Rinciannya ada di tab <NavLink to="/digital-twin/resource">Beban Resource</NavLink>. {formulaNote(summary.overloaded_resources.provisional, summary.overloaded_resources.formula_version)}</>}
             </p>
           </div>
           <button type="button" className="button button-ghost" onClick={() => setOpen(null)}>Tutup</button>
@@ -70,8 +71,8 @@ export function SummaryCards() {
           )}
           {open === 'overload' && (
             <table className="data-table">
-              <thead><tr><th scope="col">Anggota</th><th scope="col">Peran utama</th><th scope="col" className="num">RLI</th><th scope="col">Kategori</th></tr></thead>
-              <tbody>{summary.overloaded_resources.items.map((r) => <tr key={r.resource_id}><td><span className="cell-title">{r.resource_name}</span><span className="cell-sub text-data">{r.resource_id}</span></td><td className="text-data">{r.primary_role_id}</td><td className="num">{rli.format(r.rli)}</td><td>{CATEGORY_LABEL[r.category] ?? r.category}</td></tr>)}</tbody>
+              <thead><tr><th scope="col">Anggota</th><th scope="col">Peran utama</th><th scope="col" className="num">RLI</th><th scope="col">Kategori dan artinya</th></tr></thead>
+              <tbody>{summary.overloaded_resources.items.map((r) => <tr key={r.resource_id}><td><span className="cell-title">{r.resource_name}</span><span className="cell-sub text-data">{r.resource_id}</span></td><td className="text-data">{r.primary_role_id}</td><td className="num">{rli.format(r.rli)}</td><td>{CATEGORY_LABEL[r.category] ?? r.category}<span className="cell-sub">{rliMeaning(r.rli)}</span></td></tr>)}</tbody>
             </table>
           )}
           {open === 'multi' && (
