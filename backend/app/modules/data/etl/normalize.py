@@ -5,7 +5,8 @@ untuk `tasks`, `task_dependencies`, dan `assignments` dalam format teks kontrak 
 desimal bertitik, enum Data Dictionary), sehingga aturan DIG-31 bisa dijalankan langsung di atasnya.
 
 Nilai yang tidak dikenali tidak ditebak: kolomnya dikosongkan dan dicatat sebagai `Problem`, lalu
-aturan kelengkapan DIG-31 yang menolak barisnya. Peta kolom: RANCANGAN_ETL_DIG-29.md.
+validasi menolak barisnya (aturannya di `load.UNREADABLE_RULE` dan `load.unknown_references`).
+Peta kolom: RANCANGAN_ETL_DIG-29.md.
 """
 
 import re
@@ -177,28 +178,29 @@ def label_index(pairs: Iterable[tuple[str, str]]) -> dict[str, str]:
     return index
 
 
-def split_dependencies(value: str | None) -> list[tuple[str, str, str | None]]:
-    """[(kode task, tipe, pesan masalah atau None)] dari kolom Bergantung Pada.
+def split_dependencies(value: str | None) -> list[tuple[str, str, str, str | None]]:
+    """[(kode task, tipe, teks asli, pesan masalah atau None)] dari kolom Bergantung Pada.
 
     Dipisah ';' atau ','; urutan dipertahankan dan kode ganda dibuang. Tipe tanpa tulisan menjadi
     hard; tipe yang bukan hard/soft dilaporkan dan dikosongkan agar ditolak validator.
     """
-    found: list[tuple[str, str, str | None]] = []
+    found: list[tuple[str, str, str, str | None]] = []
     seen: set[str] = set()
     for part in _SPLIT.split(_text(value)):
         part = part.strip()
         if not part:
             continue
         match = _DEPENDENCY.fullmatch(part)
-        if match is None:
-            found.append((part, "", f"Dependensi '{part}' tidak terbaca"))
-            continue
-        code, kind = match["code"], (match["type"] or "").strip().lower() or DEFAULT_DEPENDENCY
+        code = match["code"] if match else part
         if code in seen:
             continue
         seen.add(code)
+        if match is None:
+            found.append((part, "", part, f"Dependensi '{part}' tidak terbaca"))
+            continue
+        kind = (match["type"] or "").strip().lower() or DEFAULT_DEPENDENCY
         problem = None if kind in PROPAGATION else f"Tipe dependensi '{kind}' tidak dikenal"
-        found.append((code, kind if problem is None else "", problem))
+        found.append((code, kind if problem is None else "", part, problem))
     return found
 
 
@@ -299,8 +301,8 @@ def build_candidates(
         values["dod_fulfilled"] = "false"  # tidak ada sumber; diisi lewat aplikasi
         result.tables["tasks"].append(SourceRow(row.row_number, task_id or None, values))
 
-        for depends_on, kind, message in split_dependencies(raw.get("depends_on")):
-            report("task_dependencies", depends_on, message)
+        for depends_on, kind, text, message in split_dependencies(raw.get("depends_on")):
+            report("task_dependencies", text, message)
             result.tables["task_dependencies"].append(
                 SourceRow(
                     row.row_number,
@@ -311,6 +313,7 @@ def build_candidates(
                         "depends_on_task_id": depends_on,
                         "dependency_type": kind,
                         "propagation_factor": PROPAGATION.get(kind, ""),
+                        "depends_on": text,  # teks asli, untuk temuan DQ-DEP-003 (DIG-253)
                     },
                 )
             )

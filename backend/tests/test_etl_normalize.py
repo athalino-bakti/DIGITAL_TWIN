@@ -109,17 +109,18 @@ def test_numbers(normalize, value, expected):
 
 def test_dependencies_with_type_from_the_template():
     assert split_dependencies("TSK-0001 (hard); TSK-0002 (Soft),TSK-0001 (soft) ;") == [
-        ("TSK-0001", "hard", None),
-        ("TSK-0002", "soft", None),
+        ("TSK-0001", "hard", "TSK-0001 (hard)", None),
+        ("TSK-0002", "soft", "TSK-0002 (Soft)", None),
     ]
-    assert split_dependencies("TSK-0003") == [("TSK-0003", "hard", None)]  # tanpa tipe: hard
+    # tanpa tipe: hard
+    assert split_dependencies("TSK-0003") == [("TSK-0003", "hard", "TSK-0003", None)]
     assert split_dependencies(None) == []
 
 
 def test_unknown_dependency_type_or_text_is_reported():
-    assert split_dependencies("TSK-0001 (wajib); setelah rapat") == [
-        ("TSK-0001", "", "Tipe dependensi 'wajib' tidak dikenal"),
-        ("setelah rapat", "", "Dependensi 'setelah rapat' tidak terbaca"),
+    assert split_dependencies("TSK-0001 (wajib); setelah rapat; setelah rapat") == [
+        ("TSK-0001", "", "TSK-0001 (wajib)", "Tipe dependensi 'wajib' tidak dikenal"),
+        ("setelah rapat", "", "setelah rapat", "Dependensi 'setelah rapat' tidak terbaca"),
     ]
 
 

@@ -275,6 +275,39 @@ def derived_hit(rule_id: str, row: SourceRow, column: str | None, unreadable) ->
     return False
 
 
+def unknown_references(candidates: Candidates) -> dict[int, tuple[str, Hit]]:
+    """{id() baris: (aturan, temuan)} untuk PIC Project Plan yang belum dipetakan (DIG-252) dan
+    dependency yang teks atau tipenya tidak terbaca (DIG-253).
+
+    `merge_assignments` sudah membuang Problem PIC yang penugasannya diganti riwayat Trello.
+    """
+    pics = {
+        p.row: p for p in candidates.problems if p.source == SOURCE and p.column == "resource_id"
+    }
+    deps = {(p.row, p.value): p for p in candidates.problems if p.column == "task_dependencies"}
+    found = {
+        id(row): ("DQ-ASG-004", Hit(row, "resource_id", pic.value, pic.message))
+        for row in candidates.tables["assignments"]
+        if (pic := pics.get(row.number))
+    }
+    for row in candidates.tables["task_dependencies"]:
+        if dep := deps.get((row.number, row.values["depends_on"])):
+            found[id(row)] = ("DQ-DEP-003", Hit(row, "dependency_type", dep.value, dep.message))
+    return found
+
+
+def unknown_derived(rule_id: str, hit: Hit, unknown: dict[int, tuple[str, Hit]]) -> bool:
+    """Temuan yang hanya akibat rujukan tidak dikenal di baris yang sama."""
+    if id(hit.row) not in unknown:
+        return False
+    if rule_id == "DQ-ASG-001":
+        return hit.column in ("resource_id", "assignment_id")
+    if rule_id == "DQ-DEP-001":
+        return hit.column in ("dependency_type", "propagation_factor")
+    # Teks yang tidak terbaca dipakai utuh sebagai kode tujuan, jadi pasti tidak ada di tasks.
+    return rule_id == "DQ-DEP-004" and hit.value == hit.row.values["depends_on"]
+
+
 def validate(
     db: Session, candidates: Candidates, report: EtlReport
 ) -> tuple[set[int], set[int], QualityReport]:
@@ -288,11 +321,13 @@ def validate(
     Nilai Project Plan yang tidak terbaca (DIG-247) dilaporkan dengan aturan `UNREADABLE_RULE`
     beserta nilai aslinya, dan temuan "kosong" yang hanya akibatnya dibuang. Assignment yang
     kehilangan peran atau tanggal karena itu tidak dimuat, dan dihitung `skipped_parent`.
+    Rujukan yang tidak dikenal (`unknown_references`) dilaporkan dengan cara yang sama.
     """
     database = read_database(db)
     tables = {**database, **candidates.tables, EXISTING_TASKS: database["tasks"]}
     context = Context(tables)
     unreadable = unreadable_values(candidates)
+    unknown = unknown_references(candidates)
     task_rows = {row.number: row for row in candidates.tables["tasks"]}
     rejected: set[int] = set()
     skipped: set[int] = set()
@@ -307,7 +342,9 @@ def validate(
                 if rule.table == "assignments":
                     skipped.add(id(hit.row))
                 continue
-            hits.append(hit)
+            if not unknown_derived(rule.rule_id, hit, unknown):
+                hits.append(hit)
+        hits.extend(hit for rule_id, hit in unknown.values() if rule_id == rule.rule_id)
         if rule.table == "tasks":
             for number, columns in unreadable.items():
                 for column, problem in columns.items():

@@ -132,7 +132,7 @@ def test_first_run_loads_valid_rows_and_rejects_dirty_ones(db, setup):
         "hard",
         1.0,
     )
-    (assignment,) = db.scalars(select(Assignment))  # PIC asing ditolak (resource_id kosong)
+    (assignment,) = db.scalars(select(Assignment))  # PIC asing ditolak (DQ-ASG-004)
     assert (assignment.task_id, assignment.resource_id, assignment.assigned_date) == (
         "TSK-0001",
         setup["sari"],
@@ -585,4 +585,92 @@ def test_unreadable_date_of_loaded_task_keeps_old_values(db, setup):
     assert assignment.assigned_date == date(2026, 11, 2)
     assert report.skipped_parent["assignments"] == 1
     # Hanya PIC "Orang Asing" yang belum dipetakan, sama dengan jalan pertama.
-    assert report.findings["DQ-ASG-001:tolak"] == first.findings["DQ-ASG-001:tolak"]
+    assert report.findings["DQ-ASG-004:tolak"] == first.findings["DQ-ASG-004:tolak"] == 1
+    assert "DQ-ASG-001:tolak" not in report.findings
+
+
+# --- DIG-252: PIC yang belum dipetakan ----------------------------------------------------------
+
+UNMAPPED_PIC = ("assignments", "resource_id", "DQ-ASG-004", "consistency", "Orang Asing")
+
+
+def test_unmapped_pic_is_reported_as_unknown_reference(db, setup):
+    job = batch(db, setup["project"], [UNREADABLE | {"pic": "Orang Asing"}])
+    report = run_project(db, setup["project"])
+    db.commit()
+    assert rejected_findings(db, job) == {UNMAPPED_PIC}
+    assert violated(db, job) == {"DQ-ASG-004": 1}
+    assert report.rejected["assignments"] == 1
+    assert db.get(Task, "TSK-0009") is not None  # task tetap dimuat
+    assert count(db, Assignment) == 0
+
+
+def test_unmapped_pic_with_unreadable_date_reports_both_causes_only(db, setup):
+    job = batch(
+        db, setup["project"], [UNREADABLE | {"pic": "Orang Asing", "planned_start": "9 Nov 2026"}]
+    )
+    run_project(db, setup["project"])
+    db.commit()
+    date_finding = ("tasks", "planned_start", "DQ-TSK-007", "consistency", "9 Nov 2026")
+    assert rejected_findings(db, job) == {UNMAPPED_PIC, date_finding}
+
+
+def test_unmapped_pic_replaced_by_trello_member_is_not_reported(db, setup):
+    trello_member = "e" * 24
+    db.execute(
+        text(
+            "INSERT INTO resource_alias (resource_id, source, alias, alias_key) "
+            "VALUES (:r, 'trello', :m, :m)"
+        ),
+        {"r": setup["sari"], "m": trello_member},
+    )
+    db.add(
+        StagingTrelloAction(
+            action_id="a" * 24, action_type="addMemberToCard",
+            action_date=datetime(2026, 11, 2, 9, tzinfo=UTC), board_id="b" * 24, card_id="d" * 24,
+            card_name="TSK-0009 Uji", list_before_id=None, list_after_id=None,
+            raw={"data": {"idMember": trello_member}},
+        )
+    )  # fmt: skip
+    db.commit()
+    job = batch(db, setup["project"], [UNREADABLE | {"pic": "Orang Asing"}])
+    run_project(db, setup["project"])
+    db.commit()
+    assert rejected_findings(db, job) == set()
+    assert db.scalars(select(Assignment.resource_id)).all() == [setup["sari"]]
+
+
+# --- DIG-253: dependency yang tidak terbaca -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text_", "expected"),
+    [
+        ("TSK-0001 (medium)", {("dependency_type", "DQ-DEP-003", "TSK-0001 (medium)")}),
+        # Teks tidak terbaca: DQ-DEP-004 hanya akibatnya, jadi tidak dilaporkan.
+        ("TSK-0001 hard", {("dependency_type", "DQ-DEP-003", "TSK-0001 hard")}),
+        # Kode terbaca tetapi task-nya tidak ada: dua kesalahan yang berbeda.
+        (
+            "TSK-0777 (medium)",
+            {
+                ("dependency_type", "DQ-DEP-003", "TSK-0777 (medium)"),
+                ("depends_on_task_id", "DQ-DEP-004", "TSK-0777"),
+            },
+        ),
+        ("TSK-0777 (hard)", {("depends_on_task_id", "DQ-DEP-004", "TSK-0777")}),
+    ],
+)
+def test_unreadable_dependency_is_reported_without_blocking_its_neighbour(
+    db, setup, text_, expected
+):
+    rows = [dict(r, depends_on="") for r in setup["rows"][:2]]
+    job = batch(
+        db, setup["project"], [*rows, UNREADABLE | {"depends_on": f"{text_}; TSK-0002 (soft)"}]
+    )
+    report = run_project(db, setup["project"])
+    db.commit()
+    found = {f for f in rejected_findings(db, job) if f[0] == "task_dependencies"}
+    assert found == {("task_dependencies", c, rule, "consistency", v) for c, rule, v in expected}
+    assert report.rejected["task_dependencies"] == 1
+    # Dependency lain di baris yang sama tetap dimuat.
+    assert dependency_pairs(db) == {("TSK-0009", "TSK-0002")}
