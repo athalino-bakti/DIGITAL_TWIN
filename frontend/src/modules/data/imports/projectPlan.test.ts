@@ -4,6 +4,7 @@ import { ApiError } from '../../../shared/api/client';
 import {
   buildForm,
   checkFile,
+  etlConflictCounts,
   etlErrorMessage,
   etlTaskCounts,
   chooseColumn,
@@ -175,6 +176,13 @@ describe('ETL dari tab Impor dataset (DIG-249)', () => {
 
   it('jumlah task per hasil, kunci yang tidak ada dihitung 0', () => {
     expect(etlTaskCounts(report())).toEqual({ inserted: 0, updated: 10, unchanged: 26, rejected: 5, rejectedDependencies: 3 });
+  });
+
+  it('konflik penugasan dihitung terpisah karena tidak tampil di tab Konflik impor (DIG-251)', () => {
+    const conflicts = ['status', 'assignments', 'actual_finish', 'released_date', 'assignments'].map((field) => ({ field }));
+    expect(etlConflictCounts(report({ conflicts }))).toEqual({ task: 2, assignment: 3 });
+    expect(etlConflictCounts(report({ conflicts: [{ field: 'released_date' }] }))).toEqual({ task: 0, assignment: 1 });
+    expect(etlConflictCounts(report())).toEqual({ task: 0, assignment: 0 });
   });
 
   it('pesan galat: detail API (termasuk 404), izin, dan API mati', () => {

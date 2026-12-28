@@ -10,6 +10,7 @@ import {
   REQUIRED_ATTRIBUTES,
   checkFile,
   chooseColumn,
+  etlConflictCounts,
   etlErrorMessage,
   etlTaskCounts,
   fileHeaders,
@@ -176,6 +177,7 @@ export function ProjectPlanImportPanel() {
   }
 
   const etlCounts = etl.report ? etlTaskCounts(etl.report) : null;
+  const etlConflicts = etl.report ? etlConflictCounts(etl.report) : null;
   const headers = preview ? fileHeaders(preview) : [];
   const columns = preview ? previewAttributes(preview.mapping) : [];
   const projectName = (id: string) => projects?.find((item) => item.project_id === id)?.project_name;
@@ -204,18 +206,18 @@ export function ProjectPlanImportPanel() {
         </p>
       )}
       {etl.error && <p className="inline-notice danger" role="alert">ETL gagal: {etl.error}</p>}
-      {etl.report && etlCounts && (
+      {etl.report && etlCounts && etlConflicts && (
         <div className="inline-notice success" role="status">
           <div>
             <p>
               <strong>ETL {etl.report.project_id} selesai</strong>: {etl.report.plan_rows} baris Project Plan.
               Task: {etlCounts.inserted} ditambah, {etlCounts.updated} diperbarui, {etlCounts.unchanged} tidak berubah, {etlCounts.rejected} ditolak.
-              Dependency ditolak: {etlCounts.rejectedDependencies}. {etl.report.problem_count} masalah, {etl.report.conflicts.length} konflik.
+              Dependency ditolak: {etlCounts.rejectedDependencies}. {etl.report.problem_count} masalah, {etlConflicts.task} konflik task, {etlConflicts.assignment} konflik penugasan.
             </p>
             <p>ETL tidak membentuk ulang event log; bentuk ulang di tab Pemetaan Trello bila perlu.</p>
             <p>
               <NavLink to={withProject('/data/kualitas', etl.report.project_id)}>Buka Kualitas data</NavLink>
-              {etl.report.conflicts.length > 0 && canResolveConflicts && <> · <NavLink to={withProject('/data/konflik', etl.report.project_id)}>Buka Konflik impor</NavLink></>}
+              {etlConflicts.task > 0 && canResolveConflicts && <> · <NavLink to={withProject('/data/konflik', etl.report.project_id)}>Buka Konflik impor</NavLink></>}
             </p>
           </div>
         </div>

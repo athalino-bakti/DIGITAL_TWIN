@@ -58,6 +58,10 @@ export function rowLabel(item: { row_number: number | null; row_key: string | nu
   return item.row_key ?? '-';
 }
 
+/** Identitas baris untuk key React, sama dengan pengelompokan baris ditolak di backend (tabel, nomor, kunci). */
+export const rowId = (item: { table: string; row_number: number | null; row_key: string | null }) =>
+  JSON.stringify([item.table, item.row_number, item.row_key]);
+
 export const summaryPath = (source: string) => `/data/quality/summary?source=${encodeURIComponent(source)}`;
 
 function filterParams(params: URLSearchParams, filters: RejectedFilters): string {

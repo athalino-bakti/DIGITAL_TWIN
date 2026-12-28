@@ -21,7 +21,7 @@ const OPEN: TaskStatus[] = ['not_started', 'in_progress', 'blocked', 'on_hold', 
 /** Backlog task D-05 per fitur, urut prioritas, dengan ubah status cepat (DIG-36: DIG-163). */
 export function TasksPanel() {
   const [projectId] = useProjectScope();
-  const [filters, setFilters] = useState<Filters>({ open_only: true });
+  const [filters, setFilters] = useState<Filters>({ open_only: false });
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const canWrite = useCan(PERM.masterDataWrite);
@@ -136,8 +136,8 @@ export function TasksPanel() {
       )}
       {ready && tasks.length === 0 && (
         <div className="empty-state">
-          <h3>{filters.open_only || projectId ? 'Tidak ada task yang sesuai filter' : 'Belum ada task'}</h3>
-          <p>{filters.open_only || projectId ? 'Ubah atau kosongkan filter di atas.' : 'Task masuk dari impor Project Plan (DIG-25).'}</p>
+          <h3>{filters.open_only ? 'Tidak ada task yang belum selesai' : projectId ? 'Belum ada task di proyek ini' : 'Belum ada task'}</h3>
+          <p>{filters.open_only ? 'Filter "Belum selesai saja" menyembunyikan task yang sudah selesai atau dibatalkan. Hapus centangnya untuk melihat semua task.' : 'Task masuk dari impor Project Plan (DIG-25).'}</p>
         </div>
       )}
       {ready && tasks.length > 0 && (
