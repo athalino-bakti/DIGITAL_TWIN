@@ -186,7 +186,7 @@ export type EtlReport = {
   updated: Record<string, number>;
   unchanged: Record<string, number>;
   rejected: Record<string, number>;
-  conflicts: unknown[];
+  conflicts: { field: string }[];
   /** Jumlah masalah sebenarnya; daftar `problems` dipotong di 50. */
   problem_count: number;
 };
@@ -203,6 +203,14 @@ export function etlTaskCounts(report: EtlReport) {
     rejected: report.rejected.tasks ?? 0,
     rejectedDependencies: report.rejected.task_dependencies ?? 0,
   };
+}
+
+/** Konflik penugasan dari `keep_app_assignments` di etl/load.py; tidak tampil di tab Konflik impor. */
+const ASSIGNMENT_CONFLICT_FIELDS = new Set(['assignments', 'released_date']);
+
+export function etlConflictCounts({ conflicts }: EtlReport) {
+  const assignment = conflicts.filter((conflict) => ASSIGNMENT_CONFLICT_FIELDS.has(conflict.field)).length;
+  return { task: conflicts.length - assignment, assignment };
 }
 
 /** Pesan untuk pengguna dari error ETL; 404 (belum ada batch sukses) membawa detail API. */

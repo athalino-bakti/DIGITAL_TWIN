@@ -121,6 +121,9 @@ export function apiDelete(path: string): Promise<void> {
   return request<void>('DELETE', path);
 }
 
+/** Jeda sebelum URL blob dicabut; pencabutan tepat setelah klik dapat membatalkan unduhan. */
+const REVOKE_DELAY_MS = 10_000;
+
 /**
  * Unduh berkas (mis. CSV) dengan token dan penanganan galat yang sama dengan panggilan JSON.
  * Tautan `<a href>` biasa tidak membawa header `Authorization`, jadi ditolak 401. Mengembalikan
@@ -136,6 +139,6 @@ export async function apiDownload(path: string, fallbackName: string): Promise<s
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
   return name;
 }

@@ -81,7 +81,8 @@ describe('client API', () => {
       return { click, createObjectURL, revokeObjectURL };
     }
 
-    afterEach(() => vi.restoreAllMocks());
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
     it('mengirim token dan memakai nama berkas dari Content-Disposition', async () => {
       saveSession('abc', 3600);
@@ -96,7 +97,10 @@ describe('client API', () => {
       expect(headersOf(fetchMock).Authorization).toBe('Bearer abc');
       expect(createObjectURL).toHaveBeenCalledOnce();
       expect(click).toHaveBeenCalledOnce();
-      expect(revokeObjectURL).toHaveBeenCalledWith('blob:x');
+      // Dicabut belakangan: pencabutan tepat setelah klik dapat membatalkan unduhan (DIG-251).
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:x');
     });
 
     it('memakai nama cadangan bila Content-Disposition tidak ada', async () => {
