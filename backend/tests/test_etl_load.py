@@ -638,3 +638,39 @@ def test_unmapped_pic_replaced_by_trello_member_is_not_reported(db, setup):
     db.commit()
     assert rejected_findings(db, job) == set()
     assert db.scalars(select(Assignment.resource_id)).all() == [setup["sari"]]
+
+
+# --- DIG-253: dependency yang tidak terbaca -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text_", "expected"),
+    [
+        ("TSK-0001 (medium)", {("dependency_type", "DQ-DEP-003", "TSK-0001 (medium)")}),
+        # Teks tidak terbaca: DQ-DEP-004 hanya akibatnya, jadi tidak dilaporkan.
+        ("TSK-0001 hard", {("dependency_type", "DQ-DEP-003", "TSK-0001 hard")}),
+        # Kode terbaca tetapi task-nya tidak ada: dua kesalahan yang berbeda.
+        (
+            "TSK-0777 (medium)",
+            {
+                ("dependency_type", "DQ-DEP-003", "TSK-0777 (medium)"),
+                ("depends_on_task_id", "DQ-DEP-004", "TSK-0777"),
+            },
+        ),
+        ("TSK-0777 (hard)", {("depends_on_task_id", "DQ-DEP-004", "TSK-0777")}),
+    ],
+)
+def test_unreadable_dependency_is_reported_without_blocking_its_neighbour(
+    db, setup, text_, expected
+):
+    rows = [dict(r, depends_on="") for r in setup["rows"][:2]]
+    job = batch(
+        db, setup["project"], [*rows, UNREADABLE | {"depends_on": f"{text_}; TSK-0002 (soft)"}]
+    )
+    report = run_project(db, setup["project"])
+    db.commit()
+    found = {f for f in rejected_findings(db, job) if f[0] == "task_dependencies"}
+    assert found == {("task_dependencies", c, rule, "consistency", v) for c, rule, v in expected}
+    assert report.rejected["task_dependencies"] == 1
+    # Dependency lain di baris yang sama tetap dimuat.
+    assert dependency_pairs(db) == {("TSK-0009", "TSK-0002")}

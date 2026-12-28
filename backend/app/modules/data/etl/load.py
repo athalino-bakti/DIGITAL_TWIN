@@ -276,25 +276,36 @@ def derived_hit(rule_id: str, row: SourceRow, column: str | None, unreadable) ->
 
 
 def unknown_references(candidates: Candidates) -> dict[int, tuple[str, Hit]]:
-    """{id() baris: (aturan, temuan)} untuk PIC Project Plan yang belum dipetakan (DIG-252).
+    """{id() baris: (aturan, temuan)} untuk PIC Project Plan yang belum dipetakan (DIG-252) dan
+    dependency yang teks atau tipenya tidak terbaca (DIG-253).
 
     `merge_assignments` sudah membuang Problem PIC yang penugasannya diganti riwayat Trello.
     """
     pics = {
         p.row: p for p in candidates.problems if p.source == SOURCE and p.column == "resource_id"
     }
-    return {
+    deps = {(p.row, p.value): p for p in candidates.problems if p.column == "task_dependencies"}
+    found = {
         id(row): ("DQ-ASG-004", Hit(row, "resource_id", pic.value, pic.message))
         for row in candidates.tables["assignments"]
         if (pic := pics.get(row.number))
     }
+    for row in candidates.tables["task_dependencies"]:
+        if dep := deps.get((row.number, row.values["depends_on"])):
+            found[id(row)] = ("DQ-DEP-003", Hit(row, "dependency_type", dep.value, dep.message))
+    return found
 
 
 def unknown_derived(rule_id: str, hit: Hit, unknown: dict[int, tuple[str, Hit]]) -> bool:
     """Temuan yang hanya akibat rujukan tidak dikenal di baris yang sama."""
     if id(hit.row) not in unknown:
         return False
-    return rule_id == "DQ-ASG-001" and hit.column in ("resource_id", "assignment_id")
+    if rule_id == "DQ-ASG-001":
+        return hit.column in ("resource_id", "assignment_id")
+    if rule_id == "DQ-DEP-001":
+        return hit.column in ("dependency_type", "propagation_factor")
+    # Teks yang tidak terbaca dipakai utuh sebagai kode tujuan, jadi pasti tidak ada di tasks.
+    return rule_id == "DQ-DEP-004" and hit.value == hit.row.values["depends_on"]
 
 
 def validate(
