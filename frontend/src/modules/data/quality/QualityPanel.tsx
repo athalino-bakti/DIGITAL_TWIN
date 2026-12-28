@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiDownload } from '../../../shared/api/client';
 import { formatLong } from '../availability/dates';
 import { getQualitySummary, getRejectedRows, type RejectedPage, type Source } from './api';
-import { CHARACTERISTICS, characteristicLabel, formatRate, hasFilter, LEVELS, levelLabel, NO_FILTER, PAGE_SIZE, pageCount, rangeText, rejectedRowsCsvPath, rowLabel, SOURCES, type RejectedFilters } from './rules';
+import { CHARACTERISTICS, characteristicLabel, formatRate, hasFilter, LEVELS, levelLabel, NO_FILTER, PAGE_SIZE, pageCount, rangeText, rejectedRowsCsvPath, rowId, rowLabel, SOURCES, type RejectedFilters } from './rules';
 import type { QualitySummary } from './api';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T };
@@ -220,7 +220,7 @@ export function QualityPanel() {
                 </thead>
                 <tbody>
                   {rows.data.items.map((item) => (
-                    <tr key={`${item.table}-${item.row_number ?? item.row_key}`}>
+                    <tr key={rowId(item)}>
                       <td className="nowrap text-data">{rowLabel(item)}</td>
                       <td className="text-data">{item.table}</td>
                       <td><span className={`status-pill ${item.level === 'tolak' ? 'danger' : 'status-on_hold'}`}>{levelLabel(item.level)}</span></td>

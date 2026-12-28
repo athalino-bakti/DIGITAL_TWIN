@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { characteristicLabel, formatRate, hasFilter, levelLabel, NO_FILTER, pageCount, rangeText, rejectedRowsCsvPath, rejectedRowsPath, rowLabel, sourceLabel, summaryPath } from './rules';
+import { characteristicLabel, formatRate, hasFilter, levelLabel, NO_FILTER, pageCount, rangeText, rejectedRowsCsvPath, rejectedRowsPath, rowId, rowLabel, sourceLabel, summaryPath } from './rules';
 
 describe('formatRate', () => {
   it.each([
@@ -36,6 +36,20 @@ describe('rowLabel', () => {
     expect(rowLabel({ row_number: 12, row_key: 'TSK-1' })).toBe('Baris 12');
     expect(rowLabel({ row_number: null, row_key: 'card-9' })).toBe('card-9');
     expect(rowLabel({ row_number: null, row_key: null })).toBe('-');
+  });
+});
+
+describe('rowId (DIG-254)', () => {
+  it('berbeda bila salah satu dari tabel, nomor baris, atau kunci baris berbeda', () => {
+    const rows = [
+      { table: 'tasks', row_number: 5, row_key: 'TSK-1' },
+      { table: 'tasks', row_number: 5, row_key: 'TSK-2' },
+      { table: 'tasks', row_number: 5, row_key: null },
+      { table: 'tasks', row_number: null, row_key: 'TSK-1' },
+      { table: 'tasks', row_number: null, row_key: '5' },
+      { table: 'task_dependencies', row_number: 5, row_key: 'TSK-1' },
+    ];
+    expect(new Set(rows.map(rowId)).size).toBe(rows.length);
   });
 });
 
