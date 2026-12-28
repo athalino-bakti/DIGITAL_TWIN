@@ -3,6 +3,7 @@ import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthProvider';
 import { allowed } from '../../shared/auth/permissions';
 import { FeatureInfo } from '../../shared/components/FeatureInfo';
+import { UsageFlow } from '../../shared/components/UsageFlow';
 import { AliasesPanel } from './aliases/AliasesPanel';
 import { AvailabilityPanel } from './availability/AvailabilityPanel';
 import { HolidaysPanel } from './availability/HolidaysPanel';
@@ -20,7 +21,7 @@ import { TrelloListsPanel } from './trello-lists/TrelloListsPanel';
 import { ResourcesPanel } from './resources/ResourcesPanel';
 import { RolesPanel } from './resources/RolesPanel';
 import { TasksPanel } from './tasks/TasksPanel';
-import { dataViews } from './views';
+import { dataViews, groupViews } from './views';
 import { WorkloadPanel } from './workload/WorkloadPanel';
 
 export function DataPage() {
@@ -41,6 +42,7 @@ export function DataPage() {
   if (!views.some((item) => item.key === view)) return <Navigate to={withProject(`/data/${views[0].key}`, projectId)} replace />;
   const scoped = PROJECT_SCOPED_VIEWS.has(view ?? '');
   return <>
+    <UsageFlow />
     {/* Pengelolaan per proyek (umpan balik dosen pembimbing): satu pilihan proyek berlaku untuk semua tab yang per proyek. */}
     <div className="project-scope" role="group" aria-label="Proyek yang dikelola">
       <label htmlFor="data-project-scope" className="project-scope-label">Proyek</label>
@@ -50,8 +52,15 @@ export function DataPage() {
       </select>
       <span className="project-scope-hint">{scoped ? 'Isi tab ini mengikuti proyek yang dipilih.' : 'Tab ini berlaku lintas proyek.'}</span>
     </div>
-    <nav className="tabs" aria-label="Tampilan Data">
-      {views.map((item) => <NavLink key={item.key} to={withProject(`/data/${item.key}`, projectId)} className={({ isActive }) => isActive ? 'tab active' : 'tab'}>{item.label}{PROJECT_SCOPED_VIEWS.has(item.key) && <span className="tab-scope" aria-hidden="true" title="Per proyek">•</span>}</NavLink>)}
+    <nav className="tab-groups" aria-label="Tampilan Data">
+      {groupViews(views).map((group) => (
+        <div key={group.key} className="tab-group" role="group" aria-labelledby={`tab-group-${group.key}`}>
+          <span id={`tab-group-${group.key}`} className="tab-group-label">{group.label}</span>
+          <div className="tab-group-items">
+            {group.views.map((item) => <NavLink key={item.key} to={withProject(`/data/${item.key}`, projectId)} className={({ isActive }) => isActive ? 'tab active' : 'tab'}>{item.label}{PROJECT_SCOPED_VIEWS.has(item.key) && <span className="tab-scope" aria-hidden="true" title="Per proyek">•</span>}</NavLink>)}
+          </div>
+        </div>
+      ))}
     </nav>
     {view && DATA_INFO[view] && <FeatureInfo key={view} info={DATA_INFO[view]} />}
     {view === 'proyek' && <ProjectsPanel />}

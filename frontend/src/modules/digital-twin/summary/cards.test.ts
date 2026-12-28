@@ -31,7 +31,13 @@ describe('buildCards', () => {
   it('kartu overload menampilkan jumlah anggota overload minggu ini', () => {
     const overload = buildCards(summary())[2];
     expect(overload.clickable).toBe(true);
-    expect(overload.note).toBe('Dari 13 anggota, minggu ini');
+    expect(overload.note).toBe('Anggota dengan beban di atas 100% kapasitas, dari 13 anggota minggu ini');
+  });
+
+  it('kartu overload tetap menjelaskan arti angkanya saat nol atau tanpa anggota (DIG-215)', () => {
+    const empty = { count: 0, week_start: '2026-11-16', resources: 13, formula_version: '2026-12', provisional: false, items: [] };
+    expect(buildCards(summary({ overloaded_resources: empty }))[2].note).toBe('Tidak ada beban di atas 100% kapasitas, dari 13 anggota minggu ini');
+    expect(buildCards(summary({ overloaded_resources: { ...empty, resources: 0 } }))[2].note).toBe('Belum ada data anggota');
   });
 
   it('kartu bernilai nol tidak bisa diklik', () => {

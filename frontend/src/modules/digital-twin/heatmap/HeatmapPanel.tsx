@@ -6,7 +6,7 @@ import { listProjects, type Project } from '../../data/projects/api';
 import { listResources, listRoles, type Resource, type Role } from '../../data/resources/api';
 import { getWorkloadHeatmap, type HeatmapCell, type HeatmapRow, type WorkloadHeatmap } from './api';
 import { CellDetail } from './CellDetail';
-import { categoryOf, cellAt, cellDetails, DEFAULT_WEEKS, describeCell, formatRli, formulaNote, holidayNote, rangeLabel, shortDate, summaryText, visibleRows, WEEK_OPTIONS, weekLabel } from './rules';
+import { categoryOf, cellAt, cellDetails, DEFAULT_WEEKS, describeCell, formatRli, formulaNote, holidayNote, rangeLabel, RLI_GUIDE, rliMeaning, shortDate, summaryText, visibleRows, WEEK_OPTIONS, weekLabel } from './rules';
 
 type Options = { projects: Project[]; resources: Resource[]; roles: Role[] };
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: WorkloadHeatmap };
@@ -75,6 +75,7 @@ export function HeatmapPanel() {
         </div>
       </div>
 
+      <p className="heatmap-guide"><strong>Cara membaca.</strong> {RLI_GUIDE}</p>
       {data && <p className="heatmap-note" role="note">{formulaNote(data.provisional, data.formula_version)}</p>}
 
       <div className="panel-toolbar">
@@ -157,7 +158,7 @@ export function HeatmapPanel() {
                           className={`heatmap-cell heat-${category ? cell.category : 'unknown'}${active ? ' active' : ''}`}
                           aria-pressed={active}
                           aria-label={describeCell(row, cell, category)}
-                          title={`${category?.label ?? cell.category}`}
+                          title={`${category?.label ?? cell.category}. ${rliMeaning(cell.rli)}.`}
                           onClick={() => setSelected(active ? null : { resourceId: row.resource_id, weekStart: week.week_start })}
                         >
                           {formatRli(cell.rli)}
@@ -186,7 +187,7 @@ export function HeatmapPanel() {
               <h3>{picked.row.resource_name}, minggu {shortDate(picked.cell.week_start)}</h3>
               <button type="button" className="button button-ghost" onClick={() => setSelected(null)}>Tutup</button>
             </div>
-            <p>RLI <strong>{formatRli(picked.cell.rli)}</strong>, {categoryOf(data.categories, picked.cell.category)?.label ?? picked.cell.category}.</p>
+            <p>RLI <strong>{formatRli(picked.cell.rli)}</strong>, {categoryOf(data.categories, picked.cell.category)?.label ?? picked.cell.category}. {rliMeaning(picked.cell.rli)}.</p>
             <dl className="heatmap-detail-list">
               {cellDetails(picked.cell).map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
             </dl>
